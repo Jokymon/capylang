@@ -18,7 +18,9 @@ nav:
   - Details:
     - Compiler Pipeline: compiler-pipeline.md
     - Places and storage locations: places-and-locations.md
-    - Design Decisions: design-decisions.md
+    - Design Decisions: 
+      - Design Decisions: design-decisions.md
+      - Test strategy: decisions/0001-test-strategy.md
     - Checklists: checklists.md
   - Philosophy:
     - Charta: charta.md

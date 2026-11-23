@@ -4,13 +4,7 @@ This page collects design choices that influence the compiler internals and the
 language model. The goal is to capture the reasoning behind decisions that are
 easy to lose once the implementation evolves.
 
-## Testing Strategy
-
-Compiler behavior is primarily tested with Python and `pytest`. This gives the
- project a flexible way to define source-level scenarios, compiler invocations,
- and output checks.
-
-The repository uses `uv` to simplify Python environment and test execution.
+ * [Test strategy](decisions/0001-test-strategy.md)
 
 ## Code Generation and Binaryen
 
