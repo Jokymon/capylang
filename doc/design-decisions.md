@@ -5,23 +5,7 @@ language model. The goal is to capture the reasoning behind decisions that are
 easy to lose once the implementation evolves.
 
  * [Test strategy](decisions/0001-test-strategy.md)
-
-## Code Generation and Binaryen
-
-Binaryen would be an attractive code generation backend because it can emit both
-textual WAT and binary WASM and also provides optimization passes. The project
-experimented with that route but postponed adoption for now.
-
-The current blockers are practical integration issues with the existing
-toolchain:
-
-- Binaryen expects exception support, while the Clang-based WASI SDK setup used
-  by the project still does not provide a clear path for enabling exceptions.
-- Binaryen expects thread support, which likely requires switching the target to
-  `wasm32-wasip1-threads` and then validating the rest of the toolchain.
-
-The result is a deliberate decision to keep code generation in-project until the
-toolchain constraints are better understood.
+ * [Code generation](decisions/0002-code-generation.md)
 
 ## Strings
 
@@ -146,6 +130,13 @@ Currently recognized builtin attributes:
 The language intermediate representation, or LIR, is loosely inspired by Rust
 MIR. Roughly half of the AST node shapes can be represented directly, but some
 areas intentionally change in LIR.
+
+In particular it was decided not to use a structure like SSA or TAC. Challenges in
+traditional compilers like register allocation are no issue in WebAssembly because
+we do not have any registers and can instead use a virtually unlimited amount of
+local variables. This is one reason for why in WebAssembly we could stick much
+closer to the structured control flow, local variables and linear memory in any
+intermediate representation.
 
 ### Explicit Load and Store Operations
 
