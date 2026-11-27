@@ -169,6 +169,11 @@ struct sl_global_var
     type_id type;
 };
 
+static std::string global_field_name(const std::string& name, size_t index)
+{
+    return name + "_" + std::to_string(index);
+}
+
 // An sl_ptr represents a combination of a pointer value that is currently on
 // the WASM data stack and an offset value that needs to be used for any load
 // or store operation in WASM.
@@ -283,7 +288,7 @@ storage_loc transform_place(const context& parse_context, const storage_loc& sto
                             CAPY_ASSERT(rec_type != nullptr, "Trying to access a field of an non-record type");
 
                             return sl_global_var{
-                                .name = global.name + "_" + std::to_string(f.index),
+                                .name = global_field_name(global.name, f.index),
                                 .type = rec_type->fields[f.index].second
                             };
                         },
@@ -364,7 +369,7 @@ void transform_load(const context& parse_context, const storage_loc& storage, wa
                     size_t field_index = 0;
                     for (const auto& field_definition : rec_type->fields)
                     {
-                        wasm_builder::global_get(code_block, (global.name + "_" + std::to_string(field_index)).c_str());
+                        wasm_builder::global_get(code_block, global_field_name(global.name, field_index).c_str());
                         field_index++;
                     }
                 }
@@ -446,7 +451,7 @@ void transform_store(const context& parse_context, const storage_loc& storage, w
                     for (const auto& field_definition : rec_type->fields)
                     {
                         // TODO: do we need to reverse the field order here?
-                        wasm_builder::global_set(code_block, (global.name + "_" + std::to_string(field_index)).c_str());
+                        wasm_builder::global_set(code_block, global_field_name(global.name, field_index).c_str());
                         field_index++;
                     }
                 }
@@ -589,6 +594,19 @@ void lir_based_emitter::emit(const lir::global_definition& global_def)
 {
     const auto& global_symbol = parse_context.symbol_at(global_def.symbol_ref);
     auto mutability = global_symbol.mutab ? access_type::mut : access_type::immut;
+
+    if (const auto* literal = std::get_if<lir::string_literal>(global_def.init_expression.get()))
+    {
+        // String fields occupy separate globals, each with its own initializer.
+        auto& ptr_global = cur_mod->create_global(global_field_name(global_symbol.name, 0).c_str(), wasm_type::i32, mutability);
+        auto ptr = parse_context.string_literals[literal->table_index].start_address;
+        wasm_builder::const_val(ptr_global.init_expression, wasm_type::i32, ptr);
+
+        auto& size_global = cur_mod->create_global(global_field_name(global_symbol.name, 1).c_str(), wasm_type::i32, mutability);
+        wasm_builder::const_val(size_global.init_expression, wasm_type::i32, literal->size);
+        return;
+    }
+
     auto global_type = lowering->lower_return_type(parse_context.resolved_type(global_symbol.symbol_type));
     auto& new_global = cur_mod->create_global(global_symbol.name.c_str(), global_type, mutability);
 
@@ -680,8 +698,8 @@ void lir_based_emitter::emit(const lir::store_string_statement& store)
 
     if (target_sym.kind == symbol_kind::global_var)
     {
-        wasm_builder::global_set(*cur_expr, (target_sym.name + "_1").c_str());
-        wasm_builder::global_set(*cur_expr, (target_sym.name + "_0").c_str());
+        wasm_builder::global_set(*cur_expr, global_field_name(target_sym.name, 1).c_str());
+        wasm_builder::global_set(*cur_expr, global_field_name(target_sym.name, 0).c_str());
     }
     else if (target_sym.kind == symbol_kind::local_var)
     {
