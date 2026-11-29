@@ -1,5 +1,6 @@
 #include "type_inference.hpp"
 #include "semantics.hpp"
+#include <limits>
 #include <ranges>
 
 type_inference::type_inference(diagnostic_bag& diagnostics, context& ctx)
@@ -10,6 +11,8 @@ type_inference::type_inference(diagnostic_bag& diagnostics, context& ctx)
 
 void type_inference::infer_types(ast::module& module)
 {
+    pending_arrays.clear();
+    pending_array_indices.clear();
     visit(module);
 
     unify();
@@ -43,6 +46,18 @@ void type_inference::unify()
     while (progress)
     {
         progress = false;
+        // Array result types depend on their element types. Retry after other
+        // constraints make progress, before applying the integer default.
+        if (std::erase_if(pending_arrays, [&](auto* array)
+                          { return infer_array_type(*array); }) != 0)
+        {
+            progress = true;
+        }
+        if (std::erase_if(pending_array_indices, [&](auto* index)
+                          { return infer_array_index_type(*index); }) != 0)
+        {
+            progress = true;
+        }
         for (const auto& constraint : parse_context.constraints)
         {
             std::visit(
@@ -62,6 +77,120 @@ void type_inference::unify()
             );
         }
     }
+}
+
+void type_inference::leave(ast::array_initialisation& n)
+{
+    pending_arrays.push_back(&n);
+}
+
+void type_inference::leave(ast::array_index& n)
+{
+    pending_array_indices.push_back(&n);
+}
+
+bool type_inference::infer_array_index_type(ast::array_index& n)
+{
+    // The array variable may get its type from an initialisation in a later
+    // inference pass. Keep the access pending until that type is known.
+    const auto base_type = assigned_node_type(*n.array, parse_context);
+    if (!parse_context.is_resolved(base_type))
+    {
+        return false;
+    }
+
+    const auto pointed_type = parse_context.derefed_type(base_type);
+    if (!pointed_type.has_value() || !parse_context.is_array_type(pointed_type.value()))
+    {
+        append_error_at(
+            n.location.start,
+            "Array indexing requires a pointer to an array, but found '" + parse_context.repr(base_type) + "'"
+        );
+        return true;
+    }
+
+    const auto* array = get_type_from_node<array_type>(parse_context.types[to_index(pointed_type.value())]);
+    const auto element_type = parse_context.resolved_type(array->element_type);
+    if (!parse_context.is_resolved(element_type))
+    {
+        return false;
+    }
+    if (parse_context.is_resolved(n.assigned_type) &&
+        parse_context.resolved_type(n.assigned_type) != element_type)
+    {
+        append_error_at(
+            n.location.start,
+            "Array access has type '" + parse_context.repr(element_type) +
+                "', but '" + parse_context.repr(parse_context.resolved_type(n.assigned_type)) + "' is required"
+        );
+        return true;
+    }
+
+    parse_context.resolve(n.assigned_type, element_type);
+    n.assigned_type = element_type;
+    return true;
+}
+
+bool type_inference::infer_array_type(ast::array_initialisation& n)
+{
+    // Returning false keeps the node pending until its element types are known.
+    if (n.elements.empty())
+    {
+        append_error_at(n.location.start, "Cannot infer the type of an empty array");
+        return true;
+    }
+    if (n.elements.size() > std::numeric_limits<std::uint32_t>::max())
+    {
+        append_error_at(n.location.start, "Array length exceeds the maximum value of u32");
+        return true;
+    }
+
+    const auto element_type = assigned_node_type(*n.elements.front(), parse_context);
+    if (!parse_context.is_resolved(element_type))
+    {
+        return false;
+    }
+    for (const auto& element : n.elements)
+    {
+        const auto type = assigned_node_type(*element, parse_context);
+        if (!parse_context.is_resolved(type))
+        {
+            return false;
+        }
+        if (type != element_type)
+        {
+            append_error_at(
+                ast::as_trait<ast::location>(*element).location.start,
+                "Cannot infer a common array element type from '" + parse_context.repr(element_type) +
+                    "' and '" + parse_context.repr(type) + "'"
+            );
+            return true;
+        }
+    }
+    if (parse_context.is_primitive_type(element_type, primitive_type::Void))
+    {
+        append_error_at(n.location.start, "Array elements must produce a value");
+        return true;
+    }
+
+    const auto array = parse_context.intern(array_type{element_type, static_cast<std::uint32_t>(n.elements.size())});
+    const auto pointer = parse_context.intern(pointer_type{array});
+    if (parse_context.is_resolved(n.assigned_type) &&
+        parse_context.resolved_type(n.assigned_type) != pointer)
+    {
+        append_error_at(
+            n.location.start,
+            "Array initialisation has type '" + parse_context.repr(pointer) +
+                "', but '" + parse_context.repr(parse_context.resolved_type(n.assigned_type)) + "' is required"
+        );
+        return true;
+    }
+
+    // Keep existing constraints on the placeholder connected, then store the
+    // concrete result type on the node for subsequent compiler phases and dumps.
+    parse_context.resolve(n.assigned_type, pointer);
+    n.assigned_type = pointer;
+    return true;
 }
 
 void type_inference::leave(ast::function_call& n)

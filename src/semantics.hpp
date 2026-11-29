@@ -18,6 +18,7 @@ private:
     void leave(ast::number& n) override;
     void leave(ast::var_reference& n) override;
     void leave(ast::pointer_deref& n) override;
+    void leave(ast::array_index& n) override;
     void leave(ast::record_initialisation& n) override;
     void leave(ast::field_deref& n) override;
     void leave(ast::function_call& n) override;

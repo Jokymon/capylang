@@ -1016,6 +1016,126 @@ ast::expr parser::parse_record_initialisation(source_range name_range, const std
     );
 }
 
+ast::expr parser::parse_array_initialisation(source_range allocate_range)
+{
+    capy_lexer->expect_symbol(token_symbol::sym_square_open);
+    ast::expr_list elements;
+    auto end_position = capy_lexer->current_source_position();
+
+    const auto at_boundary = [&]()
+    {
+        return capy_lexer->ahead_is<token_eof>() ||
+               capy_lexer->ahead_is_sym(token_symbol::sym_square_close) ||
+               capy_lexer->ahead_is_sym(token_symbol::sym_paren_close) ||
+               capy_lexer->ahead_is_sym(token_symbol::sym_semicolon) ||
+               capy_lexer->ahead_is_sym(token_symbol::sym_curly_open) ||
+               capy_lexer->ahead_is_sym(token_symbol::sym_curly_close);
+    };
+
+    while (!at_boundary())
+    {
+        if (capy_lexer->ahead_is_sym(token_symbol::sym_comma))
+        {
+            append_error("Expecting an array element before ','");
+            capy_lexer->next_token();
+            continue;
+        }
+
+        auto element = parse_expression();
+        end_position = ast::as_trait<ast::location>(element).location.end;
+        elements.push_back(std::make_unique<ast::expr>(std::move(element)));
+
+        if (capy_lexer->ahead_is_sym(token_symbol::sym_comma))
+        {
+            capy_lexer->next_token();
+        }
+        else if (!capy_lexer->ahead_is_sym(token_symbol::sym_square_close))
+        {
+            if (!at_boundary())
+            {
+                append_error("Expecting ',' or ']' after an array element");
+                while (!at_boundary())
+                {
+                    capy_lexer->next_token();
+                }
+            }
+            break;
+        }
+    }
+
+    if (capy_lexer->ahead_is_sym(token_symbol::sym_square_close))
+    {
+        end_position = capy_lexer->expect<token_symbol>().location.end;
+    }
+    else
+    {
+        append_error("Expecting a closing bracket ']' after the array elements");
+    }
+
+    if (elements.empty())
+    {
+        append_error_at(allocate_range.start, "Array initialisation requires at least one element");
+    }
+
+    return make_located<ast::array_initialisation>(
+        allocate_range.start,
+        end_position,
+        std::move(elements),
+        parse_context.create_type_var()
+    );
+}
+
+ast::expr parser::parse_array_index(ast::expr array)
+{
+    const auto start = ast::as_trait<ast::location>(array).location.start;
+    const auto opening = capy_lexer->expect<token_symbol>().location;
+    const auto at_boundary = [&]()
+    {
+        return capy_lexer->ahead_is<token_eof>() ||
+               capy_lexer->ahead_is_sym(token_symbol::sym_square_close) ||
+               capy_lexer->ahead_is_sym(token_symbol::sym_paren_close) ||
+               capy_lexer->ahead_is_sym(token_symbol::sym_comma) ||
+               capy_lexer->ahead_is_sym(token_symbol::sym_semicolon) ||
+               capy_lexer->ahead_is_sym(token_symbol::sym_curly_open) ||
+               capy_lexer->ahead_is_sym(token_symbol::sym_curly_close);
+    };
+
+    ast::expr index;
+    if (at_boundary())
+    {
+        append_error("Expecting an array index expression after '['");
+        index = make_located<ast::number>(
+            opening.end, opening.end, std::uint64_t{0}, false, parse_context.intern_primitive(primitive_type::U32)
+        );
+    }
+    else
+    {
+        index = parse_expression();
+    }
+
+    auto end = ast::as_trait<ast::location>(index).location.end;
+    if (!capy_lexer->ahead_is_sym(token_symbol::sym_square_close))
+    {
+        append_error("Expecting a closing bracket ']' after the array index");
+        while (!at_boundary())
+        {
+            capy_lexer->next_token();
+        }
+    }
+    if (capy_lexer->ahead_is_sym(token_symbol::sym_square_close))
+    {
+        end = capy_lexer->expect<token_symbol>().location.end;
+    }
+
+    return make_located<ast::array_index>(
+        start,
+        end,
+        std::make_unique<ast::expr>(std::move(array)),
+        std::make_unique<ast::expr>(std::move(index)),
+        parse_context.create_type_var()
+    );
+}
+
 ast::expr parser::parse_field_deref(ast::expr object)
 {
     // eat the dot '.'
@@ -1106,19 +1226,28 @@ ast::expr parser::parse_primary()
                 var = error_symbol;
             }
 
-            return make_located<ast::var_reference>(
+            auto variable = make_located<ast::var_reference>(
                 id_range.start,
                 id_range.end,
                 id.name,
                 var.value(),
                 ast::assign_context_t::Rhs
             );
+            if (capy_lexer->ahead_is_sym(token_symbol::sym_square_open))
+            {
+                return parse_array_index(std::move(variable));
+            }
+            return variable;
         }
     }
     else if (capy_lexer->ahead_is_sym(token_symbol::sym_kw_allocate))
     {
-        capy_lexer->expect_symbol(token_symbol::sym_kw_allocate);
-        if (capy_lexer->ahead_is<token_identifier>())
+        const auto allocate_range = capy_lexer->expect<token_symbol>().location;
+        if (capy_lexer->ahead_is_sym(token_symbol::sym_square_open))
+        {
+            return parse_array_initialisation(allocate_range);
+        }
+        else if (capy_lexer->ahead_is<token_identifier>())
         {
             auto id = capy_lexer->expect<token_identifier>();
             auto id_range = id.location;
@@ -1130,7 +1259,7 @@ ast::expr parser::parse_primary()
         }
         else
         {
-            append_error("After `allocate`, a record initialisation is required");
+            append_error("After `allocate`, a record or array initialisation is required");
         }
         std::vector<ast::field_initialisation> fields;
         return make_located<ast::record_initialisation>(
@@ -1226,6 +1355,63 @@ type_id parser::parse_type_reference()
         capy_lexer->next_token();
     }
 
+    std::optional<std::uint32_t> array_length;
+    if (capy_lexer->ahead_is_sym(token_symbol::sym_square_open))
+    {
+        const auto opening = capy_lexer->expect<token_symbol>();
+        if (!is_pointer)
+        {
+            append_error_at(opening.location.start, "Array types require a pointer; use '*[N]T'");
+        }
+
+        const bool has_length_literal = capy_lexer->ahead_is<token_integer>();
+        if (has_length_literal)
+        {
+            const auto length = capy_lexer->expect<token_integer>();
+            if (!length.type_suffix.empty() && length.type_suffix != "u32")
+            {
+                append_error_at(length.location.start, "Array length literal must be unsuffixed or use u32");
+            }
+            else if (length.number == 0)
+            {
+                append_error_at(length.location.start, "Array length must be greater than zero");
+            }
+            else if (length.number > std::numeric_limits<std::uint32_t>::max())
+            {
+                append_error_at(length.location.start, "Array length exceeds the maximum value of u32");
+            }
+            else
+            {
+                array_length = static_cast<std::uint32_t>(length.number);
+            }
+        }
+        else
+        {
+            append_error("Expecting a positive integer literal for the array length");
+        }
+
+        if (!capy_lexer->expect_symbol(token_symbol::sym_square_close))
+        {
+            if (has_length_literal)
+            {
+                append_error("Expecting a closing bracket ']' after the array length");
+            }
+            // Recover within the type without consuming the next parameter,
+            // statement or function body when a bracket is missing.
+            while (!capy_lexer->ahead_is<token_eof>() &&
+                   !capy_lexer->ahead_is_sym(token_symbol::sym_square_close) &&
+                   !capy_lexer->ahead_is_sym(token_symbol::sym_paren_close) &&
+                   !capy_lexer->ahead_is_sym(token_symbol::sym_comma) &&
+                   !capy_lexer->ahead_is_sym(token_symbol::sym_semicolon) &&
+                   !capy_lexer->ahead_is_sym(token_symbol::sym_curly_open) &&
+                   !capy_lexer->ahead_is_sym(token_symbol::sym_curly_close))
+            {
+                capy_lexer->next_token();
+            }
+            capy_lexer->expect_symbol(token_symbol::sym_square_close);
+        }
+    }
+
     source_range token_location;
     token_location.start = capy_lexer->current_source_position();
     token_location.end = capy_lexer->current_source_position();
@@ -1251,6 +1437,11 @@ type_id parser::parse_type_reference()
     else
     {
         append_error("Expecting an identifier for the type specification");
+    }
+
+    if (array_length.has_value())
+    {
+        type_spec = parse_context.intern(array_type{type_spec.value(), array_length.value()});
     }
 
     if (is_pointer)

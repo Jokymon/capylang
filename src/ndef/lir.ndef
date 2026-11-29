@@ -1,3 +1,4 @@
+// Regenerate from the project root with: .venv/bin/python tools/generate_lir.py
 module lir
 
 trait Location
@@ -52,6 +53,17 @@ end
 // Non-literal expressions
 node AllocateRecordExpression
     type: type
+end
+
+node ArrayInitialisation
+    elements: *Expr
+    assigned_type: type
+end
+
+node ArrayIndex
+    array: Expr
+    index: Expr
+    assigned_type: type
 end
 
 node FieldInitialisation
@@ -112,6 +124,8 @@ choice Expr
     | CastExpression
     | UnaryExpression
     | BinaryExpression
+    | ArrayInitialisation
+    | ArrayIndex
 end
 
 // Statements
@@ -146,6 +160,13 @@ node StoreStatement
     stored_type: type
 end
 
+node StoreArrayStatement
+    array: Expr
+    index: Expr
+    value: Expr
+    stored_type: type
+end
+
 node WhileStatement
     condition: Expr
     while_code: *Statement
@@ -159,6 +180,7 @@ choice Statement
     | StoreRecordStatement
     | StoreStatement
     | WhileStatement
+    | StoreArrayStatement
 end
 
 // Elements beyond expressions
