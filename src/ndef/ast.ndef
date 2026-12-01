@@ -124,6 +124,19 @@ node FieldDeref
     // TODO: repr_obj()???
 end
 
+// Heap-array creation: allocate [element, ...].
+node ArrayInitialisation
+    elements: *Expr
+    assigned_type: type
+end
+
+// The same index expression is used for reading and as an assignment target.
+node ArrayIndex
+    array: Expr
+    index: Expr
+    assigned_type: type
+end
+
 node FunctionHead with Location
     name: identifier
     signature: function_signature
@@ -166,5 +179,6 @@ choice Expr allwith Location
     FunctionCall |
     CastExpression | DiscardExpression | ReturnExpression |
     BreakStatement |
-    UnaryExpression | BinaryExpression
+    UnaryExpression | BinaryExpression |
+    ArrayInitialisation | ArrayIndex
 end

@@ -6,6 +6,7 @@
 #include <optional>
 
 type_id assigned_node_type(const ast::expr& node, context& ctx);
+void validate_resolved_types(diagnostic_bag& diagnostics, context& ctx, ast::module& module);
 
 class semantic_analyser : public ast::visitor, private diagnostic_emitter
 {
@@ -17,6 +18,7 @@ private:
     void leave(ast::number& n) override;
     void leave(ast::var_reference& n) override;
     void leave(ast::pointer_deref& n) override;
+    void leave(ast::array_index& n) override;
     void leave(ast::record_initialisation& n) override;
     void leave(ast::field_deref& n) override;
     void leave(ast::function_call& n) override;

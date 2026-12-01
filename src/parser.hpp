@@ -40,6 +40,8 @@ private:
     ast::expr parse_let_expression();
     ast::expr parse_record_definition();
     ast::expr parse_record_initialisation(source_range name_range, const std::string& record_name, bool is_allocated);
+    ast::expr parse_array_initialisation(source_range allocate_range);
+    ast::expr parse_array_index(ast::expr array);
     ast::expr parse_field_deref(ast::expr object);
     ast::expr parse_primary();
     type_id parse_type_reference();

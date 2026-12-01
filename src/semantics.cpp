@@ -6,6 +6,150 @@
 #include <limits>
 #include <unordered_set>
 
+namespace
+{
+    class resolved_type_validator : public ast::visitor, private diagnostic_emitter
+    {
+    public:
+        resolved_type_validator(diagnostic_bag& diagnostics, context& ctx)
+        : diagnostic_emitter(diagnostics, diagnostic_phase::semantics)
+        , parse_context(ctx)
+        {
+        }
+
+    private:
+        bool is_concrete(type_id type, std::unordered_set<size_t>& visited) const
+        {
+            if (type == ILLEGAL_TYPE || to_index(type) >= parse_context.types.size())
+                return false;
+
+            type = parse_context.resolved_type(type);
+            if (!parse_context.is_resolved(type))
+                return false;
+
+            // Pointer and record types can refer back to an already checked type.
+            if (!visited.insert(to_index(type)).second)
+                return true;
+
+            const auto& kind = std::get<type_kind>(parse_context.types[to_index(type)]);
+            return std::visit(
+                [&](const auto& concrete) -> bool
+                {
+                    using T = std::decay_t<decltype(concrete)>;
+                    if constexpr (std::is_same_v<T, pointer_type>)
+                    {
+                        return is_concrete(concrete.to, visited);
+                    }
+                    else if constexpr (std::is_same_v<T, array_type>)
+                    {
+                        return is_concrete(concrete.element_type, visited);
+                    }
+                    else if constexpr (std::is_same_v<T, record_type>)
+                    {
+                        for (const auto& field : concrete.fields)
+                            if (!is_concrete(field.second, visited))
+                                return false;
+                    }
+                    else if constexpr (std::is_same_v<T, function_type>)
+                    {
+                        for (auto parameter : concrete.parameter_types)
+                            if (!is_concrete(parameter, visited))
+                                return false;
+                        return is_concrete(concrete.return_type, visited);
+                    }
+                    return true;
+                },
+                kind
+            );
+        }
+
+        void check(type_id type, source_position location, const std::string& description)
+        {
+            std::unordered_set<size_t> visited;
+            if (!is_concrete(type, visited))
+            {
+                append_error_at(location, "Cannot determine type of " + description + "; add an explicit type annotation");
+            }
+        }
+
+        template <class Node>
+        void check_expression(const Node& n)
+        {
+            check(n.assigned_type, n.location.start, "expression");
+        }
+
+        void leave(ast::number& n) override { check_expression(n); }
+        void leave(ast::pointer_deref& n) override { check_expression(n); }
+        void leave(ast::array_initialisation& n) override { check_expression(n); }
+        void leave(ast::array_index& n) override { check_expression(n); }
+        void leave(ast::unary_expression& n) override { check_expression(n); }
+        void leave(ast::binary_expression& n) override { check_expression(n); }
+        void leave(ast::if_expression& n) override { check_expression(n); }
+
+        void leave(ast::let_expression& n) override
+        {
+            check(parse_context.symbol_at(n.symbol_ref).symbol_type, n.location.start, "variable '" + n.name + "'");
+        }
+
+        void leave(ast::var_reference& n) override
+        {
+            check(parse_context.symbol_at(n.symbol_ref).symbol_type, n.location.start, "variable '" + n.name + "'");
+        }
+
+        void leave(ast::cast_expression& n) override
+        {
+            check(n.cast_type, n.op_range.start, "cast target");
+        }
+
+        void leave(ast::field_deref& n) override
+        {
+            check(n.object_type, n.location.start, "field access");
+        }
+
+        void leave(ast::record_initialisation& n) override
+        {
+            check(n.type_spec, n.location.start, "record initialisation");
+        }
+
+        void leave(ast::record_definition& n) override
+        {
+            for (const auto& field : n.fields)
+                check(field.second, n.location.start, "field '" + field.first + "'");
+        }
+
+        void leave(ast::global_definition& n) override
+        {
+            check(parse_context.symbol_at(n.symbol_ref).symbol_type, n.location.start, "global '" + n.name + "'");
+        }
+
+        void check_function(const ast::function_head& head)
+        {
+            check(head.signature.function_type, head.location.start, "function '" + head.name + "'");
+        }
+
+        void leave(ast::function_definition& n) override { check_function(n.function_head); }
+        void leave(ast::import_definition& n) override { check_function(n.function_head); }
+
+        void leave(ast::function_call& n) override
+        {
+            const auto& symbol = parse_context.symbol_at(n.symbol_ref);
+            if (symbol.is_intrinsic && symbol.name == "len")
+            {
+                return;
+            }
+            check(symbol.symbol_type, n.location.start, "function '" + n.function_name + "'");
+        }
+
+        context& parse_context;
+    };
+}
+
+void validate_resolved_types(diagnostic_bag& diagnostics, context& ctx, ast::module& module)
+{
+    resolved_type_validator validator{diagnostics, ctx};
+    validator.visit(module);
+}
+
 std::string repr_field_deref_object(const ast::expr& object)
 {
     return std::visit(
@@ -75,7 +219,7 @@ type_id assigned_node_type(const ast::expr& node, context& ctx)
             {
                 return ctx.resolved_type(ctx.symbol_at(n.symbol_ref).symbol_type);
             }
-            else if constexpr (std::is_same_v<T, ast::pointer_deref>)
+            else if constexpr (std::is_same_v<T, ast::pointer_deref> || std::is_same_v<T, ast::array_initialisation> || std::is_same_v<T, ast::array_index>)
             {
                 return ctx.resolved_type(n.assigned_type);
             }
@@ -172,7 +316,8 @@ void semantic_analyser::semantic_analysis(ast::module& module)
 
 void semantic_analyser::leave(ast::number& n)
 {
-    auto primitive = parse_context.primitive_type_of(n.assigned_type);
+    auto resolved = parse_context.resolved_type(n.assigned_type);
+    auto primitive = parse_context.primitive_type_of(resolved);
     if (primitive.has_value())
     {
         for (const auto& rule : NUMBER_RANGE_RULES)
@@ -188,8 +333,16 @@ void semantic_analyser::leave(ast::number& n)
                     std::format("Numeric literal '{}' exceeds valid range for {} ({}..{})", literal_repr(n), rule.label, rule.min_value, rule.max_value)
                 );
             }
-            break;
+            return;
         }
+    }
+
+    if (parse_context.is_resolved(resolved))
+    {
+        append_error_at(
+            n.location.start,
+            std::format("Numeric literal '{}' requires an integer type, but has type '{}'", literal_repr(n), parse_context.repr(resolved))
+        );
     }
 }
 
@@ -234,6 +387,42 @@ void semantic_analyser::leave(ast::pointer_deref& n)
         auto* ptr_type = get_type_from_node<pointer_type>(parse_context.types[to_index(expression_type)]);
         CAPY_ASSERT(ptr_type != nullptr, "Compiler error, in semantics check, the type of a pointer ref should be a pointer");
         n.assigned_type = ptr_type->to;
+    }
+}
+
+void semantic_analyser::leave(ast::array_index& n)
+{
+    const auto index_type = assigned_node_type(*n.index, parse_context);
+    if (!parse_context.is_primitive_type(index_type, primitive_type::U32))
+    {
+        append_error_at(
+            ast::as_trait<ast::location>(*n.index).location.start,
+            "Array index must have type 'u32', but has type '" + parse_context.repr(index_type) + "'"
+        );
+        return;
+    }
+
+    const auto* index = std::get_if<ast::number>(n.index.get());
+    if (index == nullptr || !literal_fits(*index, 0, std::numeric_limits<std::uint32_t>::max()))
+    {
+        return;
+    }
+
+    const auto base_type = assigned_node_type(*n.array, parse_context);
+    const auto pointed_type = parse_context.derefed_type(base_type);
+    if (!pointed_type.has_value())
+    {
+        return;
+    }
+
+    const auto* array = get_type_from_node<array_type>(parse_context.types[to_index(pointed_type.value())]);
+    if (array != nullptr && index->magnitude >= array->length)
+    {
+        append_error_at(
+            index->location.start,
+            "Array index " + literal_repr(*index) + " is out of bounds for array of length " +
+                std::to_string(array->length)
+        );
     }
 }
 
@@ -313,6 +502,26 @@ void semantic_analyser::leave(ast::function_call& n)
     const auto& symbol = parse_context.symbol_at(n.symbol_ref);
     if (symbol.kind != symbol_kind::function)
     {
+        return;
+    }
+
+    if (symbol.is_intrinsic && symbol.name == "len")
+    {
+        if (n.parameter.size() != 1)
+        {
+            append_error_at(n.location.start, "len() expects exactly one argument");
+            return;
+        }
+
+        const auto argument_type = assigned_node_type(*n.parameter.front(), parse_context);
+        const auto pointed_type = parse_context.derefed_type(argument_type);
+        if (!pointed_type.has_value() || !parse_context.is_array_type(pointed_type.value()))
+        {
+            append_error_at(
+                ast::as_trait<ast::location>(*n.parameter.front()).location.start,
+                "len() requires a pointer to an array, but has type '" + parse_context.repr(argument_type) + "'"
+            );
+        }
         return;
     }
 
@@ -440,6 +649,18 @@ void semantic_analyser::leave(ast::function_definition& n)
     source_range error_location;
     if (!n.code.empty())
     {
+        // An explicit return is checked by leave(return_expression). Its own
+        // type is void, including when a semicolon wraps it in a discard.
+        const ast::expr* tail = n.code.back().get();
+        if (const auto* discard = std::get_if<ast::discard_expression>(tail))
+        {
+            tail = discard->expression.get();
+        }
+        if (tail != nullptr && std::holds_alternative<ast::return_expression>(*tail))
+        {
+            return;
+        }
+
         actual_return_type = assigned_node_type(*n.code.back(), parse_context);
         error_location = ast::as_trait<ast::location>(*n.code.back()).location;
     }
@@ -518,6 +739,7 @@ void semantic_analyser::leave(ast::binary_expression& n)
         n.assigned_type = parse_context.intern_primitive(primitive_type::Void);
         if (std::holds_alternative<ast::pointer_deref>(*n.left) ||
             std::holds_alternative<ast::var_reference>(*n.left) ||
+            std::holds_alternative<ast::array_index>(*n.left) ||
             std::holds_alternative<ast::field_deref>(*n.left))
         {
             auto* var_node = std::get_if<ast::var_reference>(&*n.left);
@@ -532,6 +754,19 @@ void semantic_analyser::leave(ast::binary_expression& n)
                         "Can't assign to immutable variable '" + symbol.name + "'"
                     );
                 }
+            }
+
+            // Inference propagates unknown types, but two concrete types can
+            // still conflict. Reject that conflict before generating a store.
+            auto resolved_lhs = parse_context.resolved_type(lhs_type);
+            auto resolved_rhs = parse_context.resolved_type(rhs_type);
+            if (parse_context.is_resolved(resolved_lhs) && parse_context.is_resolved(resolved_rhs) &&
+                resolved_lhs != resolved_rhs)
+            {
+                append_error_at(
+                    n.op_range.start,
+                    std::format("Cannot assign value of type '{}' to target of type '{}'", parse_context.repr(resolved_rhs), parse_context.repr(resolved_lhs))
+                );
             }
         }
         else

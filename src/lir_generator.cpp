@@ -275,6 +275,41 @@ lir::expr_list lir_generator::generate_exprs(const ast::record_initialisation& n
     return result;
 }
 
+lir::expr_list lir_generator::generate_exprs(const ast::array_initialisation& node)
+{
+    lir::array_initialisation initialisation{
+        .elements = {},
+        .assigned_type = parse_context.resolved_type(node.assigned_type)
+    };
+    for (const auto& element : node.elements)
+    {
+        auto expressions = generate_to_exprs(*element);
+        CAPY_ASSERT(expressions.size() == 1, "Each array element must produce exactly one LIR expression");
+        initialisation.elements.push_back(std::move(expressions.front()));
+    }
+
+    lir::expr_list result;
+    result.push_back(std::make_unique<lir::expr>(std::move(initialisation)));
+    return result;
+}
+
+lir::expr_list lir_generator::generate_exprs(const ast::array_index& node)
+{
+    auto array = generate_to_exprs(*node.array);
+    auto index = generate_to_exprs(*node.index);
+    CAPY_ASSERT(array.size() == 1, "Array access must have exactly one array expression");
+    CAPY_ASSERT(index.size() == 1, "Array access must have exactly one index expression");
+
+    lir::array_index access{
+        .array = std::move(array.front()),
+        .index = std::move(index.front()),
+        .assigned_type = parse_context.resolved_type(node.assigned_type)
+    };
+    lir::expr_list result;
+    result.push_back(std::make_unique<lir::expr>(std::move(access)));
+    return result;
+}
+
 lir::expr_list lir_generator::generate_exprs(const ast::field_deref& node)
 {
     lir::expr_list result = generate_to_exprs(*node.object);
@@ -408,12 +443,22 @@ lir::statement_list lir_generator::generate_to_stmts(const ast::expr& expression
 
 lir::statement_list lir_generator::generate_stmts(const ast::return_expression& node)
 {
-    lir::expr_list expressions = generate_to_exprs(*node.expression);
+    std::unique_ptr<lir::expr> expression;
+    if (node.expression)
+    {
+        auto expressions = generate_to_exprs(*node.expression);
+        CAPY_ASSERT(expressions.size() <= 1, "Return value should produce at most one LIR expression");
+        if (!expressions.empty())
+            expression = std::move(expressions[0]);
+    }
     lir::return_statement stmt{
-        .expression = std::move(expressions[0]),
+        .expression = std::move(expression),
         .is_explicit = node.is_explicit
     };
     lir::statement_list result;
+    // Writes produced while evaluating the return expression must execute
+    // before control leaves the function, including for a void expression.
+    result.swap(assignments);
     result.push_back(std::make_unique<lir::statement>(std::move(stmt)));
     return result;
 }
@@ -593,6 +638,21 @@ lir::expr_list lir_generator::generate_exprs(const ast::binary_expression& node)
             .assigned_type = parse_context.resolved_type(node.assigned_type),
         };
         result.push_back(std::make_unique<lir::expr>(std::move(expr)));
+    }
+    else if (const auto* array_target = std::get_if<ast::array_index>(node.left.get()))
+    {
+        auto array = generate_to_exprs(*array_target->array);
+        auto index = generate_to_exprs(*array_target->index);
+        CAPY_ASSERT(array.size() == 1, "Array store must have exactly one array expression");
+        CAPY_ASSERT(index.size() == 1, "Array store must have exactly one index expression");
+
+        lir::store_array_statement stmt{
+            .array = std::move(array.front()),
+            .index = std::move(index.front()),
+            .value = std::move(right.front()),
+            .stored_type = parse_context.resolved_type(assigned_node_type(*node.left, parse_context))
+        };
+        assignments.push_back(std::make_unique<lir::statement>(std::move(stmt)));
     }
     else
     {

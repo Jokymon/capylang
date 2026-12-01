@@ -44,7 +44,9 @@ FetchContent_MakeAvailable(Catch2)
 
 add_executable(capylang-unit-tests
     src/tests/test_argparser.cpp
+    src/tests/test_array_types.cpp
     src/args_parse.cpp
+    src/symbol.cpp
     ${Catch2_SOURCE_DIR}/src/catch2/internal/catch_main.cpp
 )
 
@@ -57,6 +59,6 @@ add_test(
 )
 
 add_test (NAME compiler-tests
-    COMMAND uv run pytest
+    COMMAND uv run pytest tests/
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
 )

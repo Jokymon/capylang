@@ -43,6 +43,8 @@ struct record_definition;
 struct field_initialisation;
 struct record_initialisation;
 struct field_deref;
+struct array_initialisation;
+struct array_index;
 struct function_head;
 struct import_definition;
 struct global_definition;
@@ -57,7 +59,7 @@ struct attributes {
     std::vector<capy_attribute> attributes;
 };
 
-using expr = std::variant<number, char_literal, bool_literal, string_literal, var_reference, pointer_deref, let_expression, if_expression, while_expression, record_definition, record_initialisation, field_deref, function_call, cast_expression, discard_expression, return_expression, break_statement, unary_expression, binary_expression>;
+using expr = std::variant<number, char_literal, bool_literal, string_literal, var_reference, pointer_deref, let_expression, if_expression, while_expression, record_definition, record_initialisation, field_deref, function_call, cast_expression, discard_expression, return_expression, break_statement, unary_expression, binary_expression, array_initialisation, array_index>;
 
 namespace as_trait_detail {
 
@@ -214,6 +216,17 @@ struct field_deref : public location {
     std::unique_ptr<expr> object;
     std::string fieldname;
     type_id object_type;
+};
+
+struct array_initialisation : public location {
+    expr_list elements;
+    type_id assigned_type;
+};
+
+struct array_index : public location {
+    std::unique_ptr<expr> array;
+    std::unique_ptr<expr> index;
+    type_id assigned_type;
 };
 
 struct function_head : public location {

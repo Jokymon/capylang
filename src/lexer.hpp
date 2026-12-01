@@ -83,6 +83,8 @@ struct token_symbol : public located_token
         sym_paren_close,
         sym_curly_open,
         sym_curly_close,
+        sym_square_open,
+        sym_square_close,
     };
 
     symbol_type sym_type;

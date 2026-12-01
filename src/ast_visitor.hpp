@@ -31,6 +31,8 @@ public:
     void visit(record_definition& value);
     void visit(record_initialisation& value);
     void visit(field_deref& value);
+    void visit(array_initialisation& value);
+    void visit(array_index& value);
     void visit(import_definition& value);
     void visit(global_definition& value);
     void visit(function_definition& value);
@@ -76,6 +78,10 @@ protected:
     virtual void leave(record_initialisation& value);
     virtual void enter(field_deref& value);
     virtual void leave(field_deref& value);
+    virtual void enter(array_initialisation& value);
+    virtual void leave(array_initialisation& value);
+    virtual void enter(array_index& value);
+    virtual void leave(array_index& value);
     virtual void enter(import_definition& value);
     virtual void leave(import_definition& value);
     virtual void enter(global_definition& value);
