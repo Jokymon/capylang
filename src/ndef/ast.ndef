@@ -1,4 +1,3 @@
-// Regenerate from the project root with: .venv/bin/python tools/generate_ast.py
 module ast
 
 trait Location

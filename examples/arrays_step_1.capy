@@ -4,7 +4,7 @@ include "/lib/io.capy"
 fn sum3(values: *[3]u32) -> u32 {
     let mut total = 0u32;
     let mut i = 0u32;
-    while i < 3u32 {
+    while i < len(values) {
         total = total + values[i]; // Zur Laufzeit Index prüfen
         i = i + 1u32;
     }
@@ -50,9 +50,10 @@ fn _start() {
     //           ├──→ [77, 99, 30]
     // alias ────┘
 
-    // NOCH OFFEN
-    // let count = len(numbers); // Soll 3u32 liefern.
-    // let constant_length: *[1 + 2]u32 = allocate [1u32, 2u32, 3u32];
+    // Read the fixed array length.
+    let count = len(numbers); // 3u32.
+    print_u32(count);
+    print("\n");
 
 
     // COMPILEFEHLER

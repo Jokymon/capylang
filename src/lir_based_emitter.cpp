@@ -906,6 +906,19 @@ void lir_based_emitter::emit(const lir::function_call& func_call)
         {
             wasm_builder::unreachable(*cur_expr);
         }
+        else if (func_symbol.name == "len")
+        {
+            CAPY_ASSERT(func_call.arguments.size() == 1, "len requires exactly one argument");
+            const auto argument_type = parse_context.resolved_type(lir_assigned_node_type(*func_call.arguments.front(), parse_context));
+            const auto array_type_id = parse_context.derefed_type(argument_type);
+            CAPY_ASSERT(array_type_id.has_value(), "len requires an array pointer");
+            const auto* array = get_type_from_node<array_type>(parse_context.types[to_index(array_type_id.value())]);
+            CAPY_ASSERT(array != nullptr, "len requires an array type");
+
+            // Arguments were already evaluated. Replace the pointer with the length.
+            wasm_builder::drop(*cur_expr);
+            wasm_builder::const_val(*cur_expr, wasm_type::i32, array->length);
+        }
         else
         {
             CAPY_FAIL("Unknown intrinsic");

@@ -132,7 +132,12 @@ namespace
 
         void leave(ast::function_call& n) override
         {
-            check(parse_context.symbol_at(n.symbol_ref).symbol_type, n.location.start, "function '" + n.function_name + "'");
+            const auto& symbol = parse_context.symbol_at(n.symbol_ref);
+            if (symbol.is_intrinsic && symbol.name == "len")
+            {
+                return;
+            }
+            check(symbol.symbol_type, n.location.start, "function '" + n.function_name + "'");
         }
 
         context& parse_context;
@@ -497,6 +502,26 @@ void semantic_analyser::leave(ast::function_call& n)
     const auto& symbol = parse_context.symbol_at(n.symbol_ref);
     if (symbol.kind != symbol_kind::function)
     {
+        return;
+    }
+
+    if (symbol.is_intrinsic && symbol.name == "len")
+    {
+        if (n.parameter.size() != 1)
+        {
+            append_error_at(n.location.start, "len() expects exactly one argument");
+            return;
+        }
+
+        const auto argument_type = assigned_node_type(*n.parameter.front(), parse_context);
+        const auto pointed_type = parse_context.derefed_type(argument_type);
+        if (!pointed_type.has_value() || !parse_context.is_array_type(pointed_type.value()))
+        {
+            append_error_at(
+                ast::as_trait<ast::location>(*n.parameter.front()).location.start,
+                "len() requires a pointer to an array, but has type '" + parse_context.repr(argument_type) + "'"
+            );
+        }
         return;
     }
 

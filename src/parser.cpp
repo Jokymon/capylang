@@ -192,6 +192,24 @@ void parser::populate_intrinsics()
             .is_assigned = true,
             .is_intrinsic = true,
         });
+
+    function_type len_type;
+    len_type.parameter_types.push_back(parse_context.create_type_var());
+    len_type.return_type = parse_context.intern_primitive(primitive_type::U32);
+    function_signature len_sig;
+    len_sig.parameters.push_back(function_parameter{source_position{__FILE__, __LINE__, 0}, "values"});
+    len_sig.function_type = parse_context.intern(len_type);
+    current_scope->symbol_table["len"] =
+        parse_context.create_symbol(symbol{
+            .name = "len",
+            .location = source_range{.start = source_position{__FILE__, __LINE__, 0}, .end = source_position{__FILE__, __LINE__, 0}},
+            .symbol_type = len_sig.function_type,
+            .signature = len_sig,
+            .kind = symbol_kind::function,
+            .mutab = false,
+            .is_assigned = true,
+            .is_intrinsic = true,
+        });
 }
 
 ast::module parser::parse_module()

@@ -201,6 +201,12 @@ void type_inference::leave(ast::function_call& n)
         return;
     }
 
+    if (called_symbol.is_intrinsic && called_symbol.name == "len")
+    {
+        // Do not bind len's generic parameter to the type of its first argument.
+        return;
+    }
+
     auto declared_type = parse_context.types[to_index(called_symbol.signature.function_type)];
     auto* declared_function_type = get_type_from_node<function_type>(declared_type);
 
