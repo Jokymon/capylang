@@ -218,3 +218,35 @@ def test_invalid_array_types(type_text, message):
     exit_code, stderr = tools.compile_test_code(f"fn accept(values: {type_text}) {{ }}", timeout=10)
     assert exit_code == 1
     assert message in stderr
+
+
+def test_len_accepts_different_arrays_and_returns_u32():
+    output = tools.compile_to_lir("""
+fn sample(small: *[3]u32, big: *[5]u64) -> u32 {
+    let first = len(small);
+    let second = len(big);
+    first + second + len(allocate [1u8, 2u8])
+}
+""")
+    assert 'function_name: "len"' in output
+    assert "stored_type: u32" in output
+
+
+@pytest.mark.parse_error
+@pytest.mark.parametrize(
+    "argument, message",
+    [
+        ("", "len() expects exactly one argument"),
+        ("values, values", "len() expects exactly one argument"),
+        ("42u32", "len() requires a pointer to an array"),
+        ("pointer", "len() requires a pointer to an array"),
+    ],
+)
+def test_len_rejects_invalid_arguments(argument, message):
+    exit_code, stderr = tools.compile_test_code(f"""
+fn sample(values: *[3]u32, pointer: *u32) {{
+    let count = len({argument});
+}}
+""", timeout=10)
+    assert exit_code == 1
+    assert message in stderr

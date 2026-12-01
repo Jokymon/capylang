@@ -37,6 +37,7 @@ fn _start() {{
     // 2. Read and check both initial values.
     if values[0u32] != first {{ proc_exit(1u32); }}
     if values[index] != second {{ proc_exit(2u32); }}
+    if len(values) != 2u32 {{ proc_exit(5u32); }}
 
     // 3. Write new values by swapping the two elements.
     values[0u32] = second;
@@ -49,6 +50,55 @@ fn _start() {{
 }}
 """)
     assert exit_code == 0, f"{element_type}: check {exit_code} failed"
+
+
+# Array length
+
+def test_len_in_functions_and_loops():
+    exit_code, _ = tools.run_test_code("""
+import wasi_snapshot_preview1::proc_exit(exit_code: u32) as proc_exit;
+
+fn sum(values: *[3]u32) -> u32 {
+    let mut total = 0u32;
+    let mut i = 0u32;
+    while i < len(values) {
+        total = total + values[i];
+        i = i + 1u32;
+    }
+    total
+}
+
+@export
+fn _start() {
+    let small = allocate [10u32, 20u32, 30u32];
+    let big = allocate [1u64, 2u64, 3u64, 4u64, 5u64];
+    let count = len(small);
+    if count != 3u32 { proc_exit(1u32); }
+    if len(big) != 5u32 { proc_exit(2u32); }
+    proc_exit(sum(small));
+}
+""")
+    assert exit_code == 60
+
+
+def test_len_evaluates_array_initialisation_once():
+    exit_code, _ = tools.run_test_code("""
+import wasi_snapshot_preview1::proc_exit(exit_code: u32) as proc_exit;
+global mut calls: u32 = 0u32;
+fn next() -> u32 {
+    calls = calls + 1u32;
+    calls
+}
+
+@export
+fn _start() {
+    let count = len(allocate [next(), next()]);
+    if count != 2u32 { proc_exit(1u32); }
+    if calls != 2u32 { proc_exit(2u32); }
+    proc_exit(0u32);
+}
+""")
+    assert exit_code == 0
 
 
 # Invalid indices
