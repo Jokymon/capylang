@@ -126,10 +126,10 @@ fn _start() {{
 """, encoding="utf-8")
     artifact = tmp_path / f"array.{backend}"
 
-    # The variable index must compile successfully.
+    # Use a WASI path so the test also works with Windows host paths.
     compiled = subprocess.run(
-        ["wasmtime", "run", "--dir", str(tmp_path), "build/capylang.wasm",
-         "-i", str(source), "-o", str(artifact)],
+        ["wasmtime", "run", "--dir", f"{tmp_path}::/tests", "build/capylang.wasm",
+         "-i", "/tests/array.capy", "-o", f"/tests/{artifact.name}"],
         capture_output=True, text=True, timeout=30,
     )
     assert compiled.returncode == 0, compiled.stderr
