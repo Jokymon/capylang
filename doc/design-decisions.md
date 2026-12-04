@@ -6,6 +6,7 @@ easy to lose once the implementation evolves.
 
  * [Test strategy](decisions/0001-test-strategy.md)
  * [Code generation](decisions/0002-code-generation.md)
+ * [Choice of intermediate representation](decisions/0003-IR-representation.md)
 
 ## Strings
 
@@ -124,54 +125,6 @@ expressions are intentionally excluded to keep attribute handling simple.
 Currently recognized builtin attributes:
 
 - `@export` marks a function for export from the generated WASM module.
-
-## Language IR (LIR)
-
-The language intermediate representation, or LIR, is loosely inspired by Rust
-MIR. Roughly half of the AST node shapes can be represented directly, but some
-areas intentionally change in LIR.
-
-In particular it was decided not to use a structure like SSA or TAC. Challenges in
-traditional compilers like register allocation are no issue in WebAssembly because
-we do not have any registers and can instead use a virtually unlimited amount of
-local variables. This is one reason for why in WebAssembly we could stick much
-closer to the structured control flow, local variables and linear memory in any
-intermediate representation.
-
-### Explicit Load and Store Operations
-
-LIR introduces explicit `load` expressions and `store` statements. These can be
-understood as IR-only operations that work on a `place` abstraction rather than
-on source-level expressions alone.
-
-A `place` can represent:
-
-- A variable
-- Field access
-- Pointer dereference
-
-This is meant to simplify backend lowering because the emitter can distinguish
-read and write contexts directly instead of reconstructing them from general AST
-expressions and LHS/RHS context in assignments.
-
-### Record Initialization Lowering
-
-Record initializers are simplified into a structure that contains:
-
-- The record type
-- The initialization expressions in field-definition order
-
-### Type Definitions Outside LIR
-
-Type definitions are not carried directly in LIR. Instead, LIR relies on the
-symbol table as the source of truth for type information.
-
-### Possible Future Changes
-
-- After type inference, unresolved type variables could be removed so that LIR
-  only carries fully reified types.
-- Record field initializers may eventually need temporary values to preserve
-  source evaluation order when field definition order differs from code order.
 
 ## Record lowering
 
