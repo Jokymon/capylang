@@ -90,7 +90,7 @@ void lower_cabi::lower_function_argument(const type_kind& ty, const std::string&
                     CAPY_ASSERT(std::holds_alternative<type_kind>(type_entry), "Unexpected type variable in resolved type");
                     const auto& type_spec = std::get<type_kind>(type_entry);
 
-                    std::string fieldname = basename + "_" + std::to_string(index);
+                    std::string fieldname = flattened_field_name(basename, index);
                     lower_function_argument(type_spec, fieldname, args);
                     index++;
                 }
@@ -167,7 +167,7 @@ void lower_cabi::lower_local_variable(const symbol& sym, wasm_function& func)
                         for (const auto& field : k.fields)
                         {
                             // TODO: allocate the correct data type for the variable
-                            func.allocate_local((sym.name + "_" + std::to_string(index)).c_str(), wasm_type::i32);
+                            func.allocate_local(flattened_field_name(sym.name, index).c_str(), wasm_type::i32);
                             index++;
                         }
                     } else if constexpr (std::is_same_v<K, function_type>) {
