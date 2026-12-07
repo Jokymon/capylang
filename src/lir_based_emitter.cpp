@@ -782,9 +782,11 @@ void lir_based_emitter::emit(const lir::binary_expression& root)
             wasm_builder::mod(*cur_expr, operand_type);
             break;
         case lir::binary_op_t::AndOp:
+        case lir::binary_op_t::AndOpArith:
             wasm_builder::and_instr(*cur_expr, operand_type);
             break;
         case lir::binary_op_t::OrOp:
+        case lir::binary_op_t::OrOpArith:
             wasm_builder::or_instr(*cur_expr, operand_type);
             break;
         case lir::binary_op_t::Shl:

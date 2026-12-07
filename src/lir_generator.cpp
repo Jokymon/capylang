@@ -31,8 +31,12 @@ lir::binary_op_t from_op_type(operator_type op)
             return lir::binary_op_t::GreaterThanEqual;
         case op_and:
             return lir::binary_op_t::AndOp;
+        case op_and_arith:
+            return lir::binary_op_t::AndOpArith;
         case op_or:
             return lir::binary_op_t::OrOp;
+        case op_or_arith:
+            return lir::binary_op_t::OrOpArith;
         case op_shl:
             return lir::binary_op_t::Shl;
         case op_shr:

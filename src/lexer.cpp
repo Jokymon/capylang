@@ -101,6 +101,8 @@ std::string token_symbol::to_string() const
             return "->";
         case sym_at:
             return "@";
+        case sym_bar:
+            return "|";
         case sym_barbar:
             return "||";
         case sym_colon:
@@ -115,6 +117,8 @@ std::string token_symbol::to_string() const
             return "==";
         case sym_equal:
             return "=";
+        case sym_et:
+            return "&";
         case sym_etet:
             return "&&";
         case sym_lt:
@@ -161,18 +165,22 @@ int get_precedence(operator_type op_type)
     switch (op_type)
     {
         case op_conversion:
-            return 8;
+            return 10;
         // unary minus precedence according to
         // PRECEDENCE_UNARY_MINUS
         case op_multiply:
         case op_division:
         case op_modulus:
-            return 6;
+            return 8;
         case op_minus:
         case op_plus:
-            return 5;
+            return 7;
         case op_shl:
         case op_shr:
+            return 6;
+        case op_and_arith:
+            return 5;
+        case op_or_arith:
             return 4;
         case op_equals:
         case op_notequals:
@@ -223,8 +231,12 @@ operator_type op_from_symbol(const token_symbol& symbol)
             return op_shr;
         case token_symbol::sym_gte:
             return op_greaterthan_equal;
+        case token_symbol::sym_bar:
+            return op_or_arith;
         case token_symbol::sym_barbar:
             return op_or;
+        case token_symbol::sym_et:
+            return op_and_arith;
         case token_symbol::sym_etet:
             return op_and;
         case token_symbol::sym_kw_as:
@@ -297,8 +309,12 @@ std::string repr_op(operator_type op)
             return ">=";
         case op_shr:
             return ">>";
+        case op_and_arith:
+            return "&";
         case op_and:
             return "&&";
+        case op_or_arith:
+            return "|";
         case op_or:
             return "||";
         case op_conversion:
@@ -389,7 +405,9 @@ bool lexer::ahead_is_operator()
                     case token_symbol::sym_gte:
                     case token_symbol::sym_gtgt:
                     case token_symbol::sym_noteq:
+                    case token_symbol::sym_bar:
                     case token_symbol::sym_barbar:
+                    case token_symbol::sym_et:
                     case token_symbol::sym_etet:
                     case token_symbol::sym_kw_as:
                         return true;
@@ -617,19 +635,33 @@ token lexer::parse_token()
         }
         return token_symbol{look_ahead_position, look_ahead_position, token_symbol::sym_gt};
     }
-    else if ((ch == '&') && (peek_ahead() == '&'))
+    else if (ch == '&')
     {
         auto start_position = look_ahead_position;
         get_char();
-        get_char();
-        return token_symbol{start_position, look_ahead_position, token_symbol::sym_etet};
+        if (peek_ahead() == '&')
+        {
+            get_char();
+            return token_symbol{start_position, look_ahead_position, token_symbol::sym_etet};
+        }
+        else
+        {
+            return token_symbol{start_position, look_ahead_position, token_symbol::sym_et};
+        }
     }
-    else if ((ch == '|') && (peek_ahead() == '|'))
+    else if (ch == '|')
     {
         auto start_position = look_ahead_position;
         get_char();
-        get_char();
-        return token_symbol{start_position, look_ahead_position, token_symbol::sym_barbar};
+        if (peek_ahead() == '|')
+        {
+            get_char();
+            return token_symbol{start_position, look_ahead_position, token_symbol::sym_barbar};
+        }
+        else
+        {
+            return token_symbol{start_position, look_ahead_position, token_symbol::sym_bar};
+        }
     }
     else if (ch == '@')
     {
