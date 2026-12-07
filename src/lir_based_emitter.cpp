@@ -171,7 +171,7 @@ struct sl_global_var
 
 static std::string global_field_name(const std::string& name, size_t index)
 {
-    return name + "_" + std::to_string(index);
+    return name + "." + std::to_string(index);
 }
 
 // An sl_ptr represents a combination of a pointer value that is currently on
