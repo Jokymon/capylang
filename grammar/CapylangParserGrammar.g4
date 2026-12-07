@@ -71,7 +71,15 @@ comparison_expression
     ;
 
 bitwise_expression
-    : shift_expression ( ( BARBAR | AMPAMP ) shift_expression )*
+    : arithmetic_or_expression ( ( BARBAR | AMPAMP ) arithmetic_or_expression )*
+    ;
+
+arithmetic_or_expression
+    : arithmetic_and_expression ( BAR arithmetic_and_expression )*
+    ;
+
+arithmetic_and_expression
+    : shift_expression ( AMP shift_expression )*
     ;
 
 shift_expression

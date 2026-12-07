@@ -639,7 +639,7 @@ token lexer::parse_token()
     {
         auto start_position = look_ahead_position;
         get_char();
-        if (peek_ahead() == '&')
+        if (input_.peek() == '&')
         {
             get_char();
             return token_symbol{start_position, look_ahead_position, token_symbol::sym_etet};
@@ -653,7 +653,7 @@ token lexer::parse_token()
     {
         auto start_position = look_ahead_position;
         get_char();
-        if (peek_ahead() == '|')
+        if (input_.peek() == '|')
         {
             get_char();
             return token_symbol{start_position, look_ahead_position, token_symbol::sym_barbar};
