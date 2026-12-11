@@ -18,7 +18,7 @@ namespace
         }
 
     private:
-        bool is_concrete(type_id type, std::unordered_set<size_t>& visited) const
+        bool is_fully_resolved(type_id type, std::unordered_set<size_t>& visited) const
         {
             if (type == ILLEGAL_TYPE || to_index(type) >= parse_context.types.size())
                 return false;
@@ -38,20 +38,20 @@ namespace
                     using T = std::decay_t<decltype(concrete)>;
                     if constexpr (std::is_same_v<T, pointer_type>)
                     {
-                        return is_concrete(concrete.to, visited);
+                        return is_fully_resolved(concrete.to, visited);
                     }
                     else if constexpr (std::is_same_v<T, record_type>)
                     {
                         for (const auto& field : concrete.fields)
-                            if (!is_concrete(field.second, visited))
+                            if (!is_fully_resolved(field.second, visited))
                                 return false;
                     }
                     else if constexpr (std::is_same_v<T, function_type>)
                     {
                         for (auto parameter : concrete.parameter_types)
-                            if (!is_concrete(parameter, visited))
+                            if (!is_fully_resolved(parameter, visited))
                                 return false;
-                        return is_concrete(concrete.return_type, visited);
+                        return is_fully_resolved(concrete.return_type, visited);
                     }
                     return true;
                 },
@@ -62,7 +62,7 @@ namespace
         void check(type_id type, source_position location, const std::string& description)
         {
             std::unordered_set<size_t> visited;
-            if (!is_concrete(type, visited))
+            if (!is_fully_resolved(type, visited))
             {
                 append_error_at(location, "Cannot determine type of " + description + "; add an explicit type annotation");
             }
