@@ -1,5 +1,6 @@
 #pragma once
 #include "diagnostics.hpp"
+#include <cstddef>
 #include <cstdint>
 #include <istream>
 #include <optional>
@@ -203,7 +204,9 @@ private:
     source_position look_ahead_position;
     source_position current_position;
 
-    int peek_ahead();
+    /// @brief Return a character from the input without consuming it
+    /// @param offset 0 for the next character to be read, 1 for the one after it, ...
+    int peek_char(std::size_t offset = 0);
     int get_char();
 
     void skip_whitespace();

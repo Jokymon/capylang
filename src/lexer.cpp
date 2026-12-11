@@ -450,18 +450,22 @@ token lexer::next_token()
     return temp;
 }
 
-int lexer::peek_ahead()
+int lexer::peek_char(std::size_t offset)
 {
-    if (input_.peek() == std::char_traits<char>::eof())
+    if (offset == 0)
     {
-        return std::char_traits<char>::eof();
+        return input_.peek();
     }
 
-    input_.get();
-    int ch = input_.peek();
-    input_.unget();
+    int ch = input_.get();
+    if (ch == std::char_traits<char>::eof())
+    {
+        return ch;
+    }
 
-    return ch;
+    int ahead = peek_char(offset - 1);
+    input_.unget();
+    return ahead;
 }
 
 int lexer::get_char()
@@ -487,7 +491,7 @@ int lexer::get_char()
 
 void lexer::skip_whitespace()
 {
-    while (std::isspace(input_.peek()))
+    while (std::isspace(peek_char()))
     {
         get_char();
     }
@@ -513,27 +517,27 @@ token lexer::parse_token()
         return token_eof{look_ahead_position};
     }
 
-    char ch = input_.peek();
-    while ((ch == '/') && (peek_ahead() == '/'))
+    char ch = peek_char();
+    while ((ch == '/') && (peek_char(1) == '/'))
     {
         skip_comment();
         skip_whitespace();
 
-        ch = input_.peek();
+        ch = peek_char();
     }
 
     if (std::isdigit(ch))
     {
         return parse_number();
     }
-    else if ((ch == '-') && (peek_ahead() == '>'))
+    else if ((ch == '-') && (peek_char(1) == '>'))
     {
         auto start_position = look_ahead_position;
         get_char();
         get_char();
         return token_symbol{start_position, look_ahead_position, token_symbol::sym_arrow};
     }
-    else if ((ch == '!') && (peek_ahead() == '='))
+    else if ((ch == '!') && (peek_char(1) == '='))
     {
         auto start_position = look_ahead_position;
         get_char();
@@ -570,7 +574,7 @@ token lexer::parse_token()
         get_char();
         return token_symbol{look_ahead_position, look_ahead_position, token_symbol::sym_period};
     }
-    else if ((ch == ':') && (peek_ahead() == ':'))
+    else if ((ch == ':') && (peek_char(1) == ':'))
     {
         auto start_position = look_ahead_position;
         get_char();
@@ -596,7 +600,7 @@ token lexer::parse_token()
     {
         auto start_position = look_ahead_position;
         get_char();
-        if (input_.peek() == '=')
+        if (peek_char() == '=')
         {
             get_char();
             return token_symbol{look_ahead_position, look_ahead_position, token_symbol::sym_eqeq};
@@ -607,12 +611,12 @@ token lexer::parse_token()
     {
         auto start_position = look_ahead_position;
         get_char();
-        if (input_.peek() == '=')
+        if (peek_char() == '=')
         {
             get_char();
             return token_symbol{look_ahead_position, look_ahead_position, token_symbol::sym_lte};
         }
-        else if (input_.peek() == '<')
+        else if (peek_char() == '<')
         {
             get_char();
             return token_symbol{look_ahead_position, look_ahead_position, token_symbol::sym_ltlt};
@@ -623,12 +627,12 @@ token lexer::parse_token()
     {
         auto start_position = look_ahead_position;
         get_char();
-        if (input_.peek() == '=')
+        if (peek_char() == '=')
         {
             get_char();
             return token_symbol{look_ahead_position, look_ahead_position, token_symbol::sym_gte};
         }
-        else if (input_.peek() == '>')
+        else if (peek_char() == '>')
         {
             get_char();
             return token_symbol{look_ahead_position, look_ahead_position, token_symbol::sym_gtgt};
@@ -639,7 +643,7 @@ token lexer::parse_token()
     {
         auto start_position = look_ahead_position;
         get_char();
-        if (input_.peek() == '&')
+        if (peek_char() == '&')
         {
             get_char();
             return token_symbol{start_position, look_ahead_position, token_symbol::sym_etet};
@@ -653,7 +657,7 @@ token lexer::parse_token()
     {
         auto start_position = look_ahead_position;
         get_char();
-        if (input_.peek() == '|')
+        if (peek_char() == '|')
         {
             get_char();
             return token_symbol{start_position, look_ahead_position, token_symbol::sym_barbar};
@@ -692,7 +696,7 @@ token lexer::parse_token()
     {
         return parse_char_literal();
     }
-    else if ((ch == 'b') && (peek_ahead() == '\"'))
+    else if ((ch == 'b') && (peek_char(1) == '\"'))
     {
         return parse_blob_literal();
     }
@@ -715,7 +719,7 @@ token lexer::parse_number()
     int base = 10;
     std::string num;
 
-    while (is_digit_of_base(input_.peek(), base) || ((input_.peek() == 'x')))
+    while (is_digit_of_base(peek_char(), base) || ((peek_char() == 'x')))
     {
         int digit = get_char();
         if (digit == 'x')
@@ -732,7 +736,7 @@ token lexer::parse_number()
     // we've already eating up all the digits, so if the following character
     // is something of an id (and not a whitespace or something else) then
     // this could be a type suffix
-    while (is_id_character(input_.peek()))
+    while (is_id_character(peek_char()))
     {
         suffix += get_char();
     }
@@ -760,7 +764,7 @@ token lexer::parse_identifier_or_keyword()
 {
     auto start_position = look_ahead_position;
     std::string id_name;
-    while (is_id_character(input_.peek()))
+    while (is_id_character(peek_char()))
     {
         id_name += get_char();
     }
@@ -867,7 +871,7 @@ token lexer::parse_char_literal()
                 break;
         }
     }
-    if (input_.peek() == std::char_traits<char>::eof())
+    if (peek_char() == std::char_traits<char>::eof())
     {
         append_error_at(start_position, "Unterminated character literal");
         return token_illegal{start_position, look_ahead_position, "unterminated character literal"};
@@ -883,7 +887,7 @@ token lexer::parse_string_literal()
     get_char(); // parse over the opening "
     std::string string_literal;
 
-    while ((input_.peek() != '\"') && (input_.peek() != std::char_traits<char>::eof()))
+    while ((peek_char() != '\"') && (peek_char() != std::char_traits<char>::eof()))
     {
         auto current_char_pos = look_ahead_position;
 
@@ -929,7 +933,7 @@ token lexer::parse_string_literal()
             string_literal += ch;
         }
     }
-    if (input_.peek() == std::char_traits<char>::eof())
+    if (peek_char() == std::char_traits<char>::eof())
     {
         append_error_at(start_position, "Unterminated string literal");
         return token_illegal{start_position, look_ahead_position, "unterminated string literal"};
@@ -946,7 +950,7 @@ token lexer::parse_blob_literal()
     get_char(); // parse over the opening "
     std::string string_literal;
 
-    while ((input_.peek() != '\"') && (input_.peek() != std::char_traits<char>::eof()))
+    while ((peek_char() != '\"') && (peek_char() != std::char_traits<char>::eof()))
     {
         auto current_char_pos = look_ahead_position;
 
@@ -988,7 +992,7 @@ token lexer::parse_blob_literal()
             string_literal += ch;
         }
     }
-    if (input_.peek() == std::char_traits<char>::eof())
+    if (peek_char() == std::char_traits<char>::eof())
     {
         append_error_at(start_position, "Unterminated blob literal");
         return token_illegal{start_position, look_ahead_position, "unterminated blob literal"};
