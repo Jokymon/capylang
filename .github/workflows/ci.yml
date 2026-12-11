@@ -44,6 +44,32 @@ jobs:
         shell: pwsh
         run: cmake --build build
 
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@1.90.0
+
+      - name: Build native Capylang compiler
+        shell: pwsh
+        run: cargo build --release --locked --manifest-path capylang-aot/Cargo.toml
+
+      - name: Smoke test native Capylang compiler
+        shell: pwsh
+        run: .\capylang-aot\target\release\capylang.exe --help
+
+      - name: Package native Capylang compiler
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Compress-Archive `
+            -LiteralPath capylang-aot\target\release\capylang.exe `
+            -DestinationPath dist\capylang-windows-x86_64.zip
+
+      - name: Upload native Capylang compiler
+        uses: actions/upload-artifact@v4
+        with:
+          name: capylang-compiler-windows-x86_64
+          path: dist/capylang-windows-x86_64.zip
+          if-no-files-found: error
+
       - name: Run C++ unit tests
         shell: pwsh
         run: wasmtime run build/capylang-unit-tests.wasm
@@ -135,6 +161,28 @@ jobs:
 
       - name: Build compiler and unit tests
         run: cmake --build build
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@1.90.0
+
+      - name: Build native Capylang compiler
+        run: cargo build --release --locked --manifest-path capylang-aot/Cargo.toml
+
+      - name: Smoke test native Capylang compiler
+        run: ./capylang-aot/target/release/capylang --help
+
+      - name: Package native Capylang compiler
+        run: |
+          mkdir -p dist
+          tar -czf dist/capylang-linux-x86_64.tar.gz \
+            -C capylang-aot/target/release capylang
+
+      - name: Upload native Capylang compiler
+        uses: actions/upload-artifact@v4
+        with:
+          name: capylang-compiler-linux-x86_64
+          path: dist/capylang-linux-x86_64.tar.gz
+          if-no-files-found: error
 
       - name: Run C++ unit tests
         run: wasmtime run build/capylang-unit-tests.wasm

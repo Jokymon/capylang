@@ -1,0 +1,24 @@
+[package]
+name = "capylang-aot"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+description = "Native Wasmtime launcher for the AoT-compiled Capylang compiler"
+license = "MIT"
+
+[[bin]]
+name = "capylang"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0.100"
+wasmtime = { version = "=41.0.4", default-features = false, features = ["runtime", "std"] }
+wasmtime-wasi = { version = "=41.0.4", default-features = false, features = ["p1"] }
+
+[build-dependencies]
+wasmtime = { version = "=41.0.4", default-features = false, features = ["cranelift", "runtime", "std"] }
+
+[profile.release]
+lto = "thin"
+strip = "symbols"
+

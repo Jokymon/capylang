@@ -84,6 +84,19 @@ with a WASI-capable WebAssembly runtime:
 wasmtime run example.wasm
 ```
 
+### Building a native AoT compiler executable
+
+The Rust project in `capylang-aot/` combines a Wasmtime WASI Preview 1 runtime
+with an ahead-of-time compiled image of `build/capylang.wasm`. After building
+the compiler module, build the self-contained native executable with:
+
+```bash
+cargo build --release --manifest-path capylang-aot/Cargo.toml
+```
+
+See [`capylang-aot/README.md`](capylang-aot/README.md) for artifact paths,
+runtime filesystem behavior, and selecting a different compiler module.
+
 ### Building the documentation
 
 The compiler internals documentation is written in Markdown under `doc/` and is
