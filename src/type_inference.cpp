@@ -12,8 +12,14 @@ void type_inference::infer_types(ast::module& module)
 {
     visit(module);
 
+    // Start by trying to unify as many types as possible
     unify();
+    // At this point, we might have types for which we only know that they are
+    // numeric but we don't know which numeric type they have. So we assign all
+    // of those the default type S32.
     default_unresolved_integer_types();
+    // Now we might still have some unresolved types but they should now be
+    // resolvable with the default numeric type.
     unify();
 }
 
