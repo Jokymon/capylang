@@ -114,6 +114,11 @@ bool context::is_pointer_type(type_id type_idx) const
     return p != nullptr;
 }
 
+bool context::is_array_type(type_id type_idx) const
+{
+    return get_type_from_node<array_type>(types[to_index(type_idx)]) != nullptr;
+}
+
 bool context::is_type_var(type_id type_idx) const
 {
     auto t = types[to_index(type_idx)];
@@ -335,7 +340,15 @@ std::string context::repr(type_id type_idx) const
                         }
                         else if constexpr (std::is_same_v<K, pointer_type>)
                         {
+                            if (is_array_type(k.to))
+                            {
+                                return "*" + repr(k.to);
+                            }
                             return repr(k.to) + "*";
+                        }
+                        else if constexpr (std::is_same_v<K, array_type>)
+                        {
+                            return "[" + std::to_string(k.length) + "]" + repr(k.element_type);
                         }
                         else if constexpr (std::is_same_v<K, record_type>)
                         {

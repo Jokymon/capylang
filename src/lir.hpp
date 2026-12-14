@@ -49,6 +49,8 @@ namespace lir
     struct bool_literal;
     struct string_literal;
     struct allocate_record_expression;
+    struct array_initialisation;
+    struct array_index;
     struct field_initialisation;
     struct load_expression;
     struct if_expression;
@@ -62,6 +64,7 @@ namespace lir
     struct store_string_statement;
     struct store_record_statement;
     struct store_statement;
+    struct store_array_statement;
     struct while_statement;
     struct function_head;
     struct function_definition;
@@ -81,9 +84,9 @@ namespace lir
 
     using place_elem = std::variant<deref, field>;
 
-    using expr = std::variant<number, char_literal, bool_literal, string_literal, allocate_record_expression, load_expression, if_expression, function_call, cast_expression, unary_expression, binary_expression>;
+    using expr = std::variant<number, char_literal, bool_literal, string_literal, allocate_record_expression, load_expression, if_expression, function_call, cast_expression, unary_expression, binary_expression, array_initialisation, array_index>;
 
-    using statement = std::variant<return_statement, break_statement, expression_statement, store_string_statement, store_record_statement, store_statement, while_statement>;
+    using statement = std::variant<return_statement, break_statement, expression_statement, store_string_statement, store_record_statement, store_statement, while_statement, store_array_statement>;
 
     using expr_list = std::vector<std::unique_ptr<expr>>;
 
@@ -135,6 +138,19 @@ namespace lir
     struct allocate_record_expression
     {
         type_id type;
+    };
+
+    struct array_initialisation
+    {
+        expr_list elements;
+        type_id assigned_type;
+    };
+
+    struct array_index
+    {
+        std::unique_ptr<expr> array;
+        std::unique_ptr<expr> index;
+        type_id assigned_type;
     };
 
     struct field_initialisation
@@ -217,6 +233,14 @@ namespace lir
     struct store_statement
     {
         place target;
+        std::unique_ptr<expr> value;
+        type_id stored_type;
+    };
+
+    struct store_array_statement
+    {
+        std::unique_ptr<expr> array;
+        std::unique_ptr<expr> index;
         std::unique_ptr<expr> value;
         type_id stored_type;
     };

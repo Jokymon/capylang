@@ -19,6 +19,8 @@ namespace lir
         void visit(bool_literal& value);
         void visit(string_literal& value);
         void visit(allocate_record_expression& value);
+        void visit(array_initialisation& value);
+        void visit(array_index& value);
         void visit(load_expression& value);
         void visit(if_expression& value);
         void visit(function_call& value);
@@ -32,6 +34,7 @@ namespace lir
         void visit(store_string_statement& value);
         void visit(store_record_statement& value);
         void visit(store_statement& value);
+        void visit(store_array_statement& value);
         void visit(while_statement& value);
         void visit(statement& value);
         void visit(function_definition& value);
@@ -50,6 +53,10 @@ namespace lir
         virtual void leave(string_literal& value);
         virtual void enter(allocate_record_expression& value);
         virtual void leave(allocate_record_expression& value);
+        virtual void enter(array_initialisation& value);
+        virtual void leave(array_initialisation& value);
+        virtual void enter(array_index& value);
+        virtual void leave(array_index& value);
         virtual void enter(load_expression& value);
         virtual void leave(load_expression& value);
         virtual void enter(if_expression& value);
@@ -74,6 +81,8 @@ namespace lir
         virtual void leave(store_record_statement& value);
         virtual void enter(store_statement& value);
         virtual void leave(store_statement& value);
+        virtual void enter(store_array_statement& value);
+        virtual void leave(store_array_statement& value);
         virtual void enter(while_statement& value);
         virtual void leave(while_statement& value);
         virtual void enter(function_definition& value);

@@ -40,6 +40,10 @@ namespace
                     {
                         return is_fully_resolved(concrete.to, visited);
                     }
+                    else if constexpr (std::is_same_v<T, array_type>)
+                    {
+                        return is_fully_resolved(concrete.element_type, visited);
+                    }
                     else if constexpr (std::is_same_v<T, record_type>)
                     {
                         for (const auto& field : concrete.fields)
@@ -76,6 +80,8 @@ namespace
 
         void leave(ast::number& n) override { check_expression(n); }
         void leave(ast::pointer_deref& n) override { check_expression(n); }
+        void leave(ast::array_initialisation& n) override { check_expression(n); }
+        void leave(ast::array_index& n) override { check_expression(n); }
         void leave(ast::unary_expression& n) override { check_expression(n); }
         void leave(ast::binary_expression& n) override { check_expression(n); }
         void leave(ast::if_expression& n) override { check_expression(n); }
@@ -126,7 +132,12 @@ namespace
 
         void leave(ast::function_call& n) override
         {
-            check(parse_context.symbol_at(n.symbol_ref).symbol_type, n.location.start, "function '" + n.function_name + "'");
+            const auto& symbol = parse_context.symbol_at(n.symbol_ref);
+            if (symbol.is_intrinsic && symbol.name == "len")
+            {
+                return;
+            }
+            check(symbol.symbol_type, n.location.start, "function '" + n.function_name + "'");
         }
 
         context& parse_context;
@@ -208,7 +219,7 @@ type_id assigned_node_type(const ast::expr& node, context& ctx)
             {
                 return ctx.resolved_type(ctx.symbol_at(n.symbol_ref).symbol_type);
             }
-            else if constexpr (std::is_same_v<T, ast::pointer_deref>)
+            else if constexpr (std::is_same_v<T, ast::pointer_deref> || std::is_same_v<T, ast::array_initialisation> || std::is_same_v<T, ast::array_index>)
             {
                 return ctx.resolved_type(n.assigned_type);
             }
@@ -379,6 +390,42 @@ void semantic_analyser::leave(ast::pointer_deref& n)
     }
 }
 
+void semantic_analyser::leave(ast::array_index& n)
+{
+    const auto index_type = assigned_node_type(*n.index, parse_context);
+    if (!parse_context.is_primitive_type(index_type, primitive_type::U32))
+    {
+        append_error_at(
+            ast::as_trait<ast::location>(*n.index).location.start,
+            "Array index must have type 'u32', but has type '" + parse_context.repr(index_type) + "'"
+        );
+        return;
+    }
+
+    const auto* index = std::get_if<ast::number>(n.index.get());
+    if (index == nullptr || !literal_fits(*index, 0, std::numeric_limits<std::uint32_t>::max()))
+    {
+        return;
+    }
+
+    const auto base_type = assigned_node_type(*n.array, parse_context);
+    const auto pointed_type = parse_context.derefed_type(base_type);
+    if (!pointed_type.has_value())
+    {
+        return;
+    }
+
+    const auto* array = get_type_from_node<array_type>(parse_context.types[to_index(pointed_type.value())]);
+    if (array != nullptr && index->magnitude >= array->length)
+    {
+        append_error_at(
+            index->location.start,
+            "Array index " + literal_repr(*index) + " is out of bounds for array of length " +
+                std::to_string(array->length)
+        );
+    }
+}
+
 void semantic_analyser::leave(ast::record_initialisation& n)
 {
     auto rec_type = parse_context.record_behind(n.type_spec);
@@ -455,6 +502,26 @@ void semantic_analyser::leave(ast::function_call& n)
     const auto& symbol = parse_context.symbol_at(n.symbol_ref);
     if (symbol.kind != symbol_kind::function)
     {
+        return;
+    }
+
+    if (symbol.is_intrinsic && symbol.name == "len")
+    {
+        if (n.parameter.size() != 1)
+        {
+            append_error_at(n.location.start, "len() expects exactly one argument");
+            return;
+        }
+
+        const auto argument_type = assigned_node_type(*n.parameter.front(), parse_context);
+        const auto pointed_type = parse_context.derefed_type(argument_type);
+        if (!pointed_type.has_value() || !parse_context.is_array_type(pointed_type.value()))
+        {
+            append_error_at(
+                ast::as_trait<ast::location>(*n.parameter.front()).location.start,
+                "len() requires a pointer to an array, but has type '" + parse_context.repr(argument_type) + "'"
+            );
+        }
         return;
     }
 
@@ -672,6 +739,7 @@ void semantic_analyser::leave(ast::binary_expression& n)
         n.assigned_type = parse_context.intern_primitive(primitive_type::Void);
         if (std::holds_alternative<ast::pointer_deref>(*n.left) ||
             std::holds_alternative<ast::var_reference>(*n.left) ||
+            std::holds_alternative<ast::array_index>(*n.left) ||
             std::holds_alternative<ast::field_deref>(*n.left))
         {
             auto* var_node = std::get_if<ast::var_reference>(&*n.left);

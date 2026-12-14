@@ -7,6 +7,7 @@ class wasm_block;
 class wasm_control_block;
 class wasm_data_section;
 class wasm_module;
+struct wasm_function;
 
 class lir_based_emitter
 {
@@ -25,6 +26,7 @@ public:
 
     void emit(const lir::while_statement& while_stmt);
     void emit(const lir::store_statement& load);
+    void emit(const lir::store_array_statement& store);
     void emit(const lir::store_string_statement& load);
     void emit(const lir::store_record_statement& record_init);
     void emit(const lir::expression_statement& root);
@@ -38,6 +40,8 @@ public:
     void emit(const lir::if_expression& if_expr);
     void emit(const lir::load_expression& load);
     void emit(const lir::allocate_record_expression& root);
+    void emit(const lir::array_initialisation& root);
+    void emit(const lir::array_index& root);
     void emit(const lir::string_literal& literal);
     void emit(const lir::bool_literal& number);
     void emit(const lir::char_literal& literal);
@@ -46,6 +50,7 @@ public:
 private:
     uint32_t allocate_data(const std::string& data);
     wasm_type value_type_of(type_id type) const;
+    type_id emit_checked_array_address(lir::expr& array_expression, lir::expr& index_expression);
 
     compile_options options;
     context& parse_context;
@@ -55,6 +60,7 @@ private:
 
     wasm_data_section* cur_data;
     wasm_module* cur_mod;
+    wasm_function* cur_func;
 
     wasm_block* cur_loop_block;
     wasm_control_block* cur_control_block;
