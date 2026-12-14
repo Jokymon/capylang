@@ -50,6 +50,7 @@ public:
 private:
     uint32_t allocate_data(const std::string& data);
     wasm_type value_type_of(type_id type) const;
+    void emit_array_argument(lir::expr& argument);
     type_id emit_checked_array_address(lir::expr& array_expression, lir::expr& index_expression);
 
     compile_options options;

@@ -77,7 +77,18 @@ void lower_cabi::lower_function_argument(const type_kind& ty, const std::string&
             }
             else if constexpr (std::is_same_v<K, pointer_type>)
             {
-                args.push_back({basename, wasm_type::i32});
+                const auto target_type = parse_context.resolved_type(s.to);
+                const auto* array = get_type_from_node<array_type>(parse_context.types[to_index(target_type)]);
+                if (array != nullptr && !array->length.has_value())
+                {
+                    // Runtime-length array parameters carry address and length.
+                    args.push_back({basename + ".data", wasm_type::i32});
+                    args.push_back({basename + ".length", wasm_type::i32});
+                }
+                else
+                {
+                    args.push_back({basename, wasm_type::i32});
+                }
             }
             else if constexpr (std::is_same_v<K, record_type>)
             {
@@ -159,7 +170,18 @@ void lower_cabi::lower_local_variable(const symbol& sym, wasm_function& func)
                                 break;
                         }
                     } else if constexpr (std::is_same_v<K, pointer_type>) {
-                        func.allocate_local(sym.name.c_str(), wasm_type::i32);
+                        const auto target_type = parse_context.resolved_type(k.to);
+                        const auto* array = get_type_from_node<array_type>(parse_context.types[to_index(target_type)]);
+                        if (array != nullptr && !array->length.has_value())
+                        {
+                            // Local runtime-length arrays store address and length separately.
+                            func.allocate_local((sym.name + ".data").c_str(), wasm_type::i32);
+                            func.allocate_local((sym.name + ".length").c_str(), wasm_type::i32);
+                        }
+                        else
+                        {
+                            func.allocate_local(sym.name.c_str(), wasm_type::i32);
+                        }
                     } else if constexpr (std::is_same_v<K, record_type>) {
                         // TODO: decide whether fields should be local vars or in linear memory based on the number and
                         // the size of the fields

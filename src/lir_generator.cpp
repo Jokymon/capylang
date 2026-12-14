@@ -702,7 +702,8 @@ lir::expr_list lir_generator::generate_exprs(const ast::binary_expression& node)
                 {
                     lir::store_statement stmt{
                         .target = target,
-                        .value = std::move(right[0])
+                        .value = std::move(right[0]),
+                        .stored_type = parse_context.resolved_type(assigned_node_type(*node.left, parse_context))
                     };
                     assignments.push_back(std::make_unique<lir::statement>(std::move(stmt)));
                 }

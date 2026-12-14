@@ -160,7 +160,7 @@ array_initialisation
     ;
 
 type_reference
-    : STAR ( LSQUARE number RSQUARE )? IDENTIFIER
+    : STAR ( LSQUARE number? RSQUARE )? IDENTIFIER
     | IDENTIFIER
     ;
 

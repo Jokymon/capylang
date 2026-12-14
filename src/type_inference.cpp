@@ -212,12 +212,37 @@ void type_inference::leave(ast::function_call& n)
 
     for (auto [actual_value, declared_param] : std::views::zip(n.parameter, declared_function_type->parameter_types))
     {
+        const auto pointed_type = parse_context.derefed_type(parse_context.resolved_type(declared_param));
+        if (pointed_type.has_value())
+        {
+            const auto* array = get_type_from_node<array_type>(parse_context.types[to_index(pointed_type.value())]);
+            if (array != nullptr && !array->length.has_value())
+            {
+                // Keep the argument's fixed length; compatibility is checked in semantics.
+                continue;
+            }
+        }
         parse_context.constraints.emplace_back(equal_constraint{assigned_node_type(*actual_value, parse_context), declared_param});
     }
 }
 
 void type_inference::leave(ast::binary_expression& n)
 {
+    if (n.operation == operator_type::op_assignment)
+    {
+        const auto target_type = assigned_node_type(*n.left, parse_context);
+        const auto pointed_type = parse_context.derefed_type(parse_context.resolved_type(target_type));
+        if (pointed_type.has_value())
+        {
+            const auto* array = get_type_from_node<array_type>(parse_context.types[to_index(pointed_type.value())]);
+            if (array != nullptr && !array->length.has_value())
+            {
+                // Keep the assigned value's fixed length; compatibility is checked in semantics.
+                return;
+            }
+        }
+    }
+
     switch (n.operation)
     {
         case operator_type::op_plus:
@@ -265,7 +290,18 @@ void type_inference::leave(ast::let_expression& n)
         return;
     }
 
-    parse_context.constraints.emplace_back(equal_constraint{parse_context.symbol_at(n.symbol_ref).symbol_type, assigned_node_type(*n.init_expression, parse_context)});
+    const auto declared_type = parse_context.symbol_at(n.symbol_ref).symbol_type;
+    const auto pointed_type = parse_context.derefed_type(parse_context.resolved_type(declared_type));
+    if (pointed_type.has_value())
+    {
+        const auto* array = get_type_from_node<array_type>(parse_context.types[to_index(pointed_type.value())]);
+        if (array != nullptr && !array->length.has_value())
+        {
+            // Keep the initialiser's fixed length; compatibility is checked in semantics.
+            return;
+        }
+    }
+    parse_context.constraints.emplace_back(equal_constraint{declared_type, assigned_node_type(*n.init_expression, parse_context)});
 }
 
 void type_inference::enter(ast::function_definition& n)

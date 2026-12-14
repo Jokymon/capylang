@@ -82,7 +82,8 @@ struct pointer_type
 struct array_type
 {
     type_id element_type;
-    std::uint32_t length;
+    // No value means the length is carried at runtime, rather than in the type.
+    std::optional<std::uint32_t> length;
 };
 
 struct record_type
@@ -103,7 +104,7 @@ struct function_type
     type_id return_type;
     std::vector<type_id> parameter_types;
 
-    bool is_call_signature_eq(const function_type& other);
+    bool is_call_signature_compatible(const function_type& expected, const context& ctx) const;
 
     std::string repr_call_sig(const context& ctx) const;
 };
@@ -150,7 +151,11 @@ struct type_kind_hash
                 else if constexpr (std::is_same_v<typ_x, array_type>)
                 {
                     hash_combine(seed, x.element_type);
-                    hash_combine(seed, x.length);
+                    hash_combine(seed, x.length.has_value());
+                    if (x.length.has_value())
+                    {
+                        hash_combine(seed, x.length.value());
+                    }
                 }
                 else if constexpr (std::is_same_v<typ_x, record_type>)
                 {
@@ -331,6 +336,7 @@ struct context
     // if it is not a type_var then type_idx will be returned.
     type_id resolved_type(type_id type_idx) const;
     bool resolve(type_id idx1, type_id idx2);
+    bool is_assignable(type_id actual_type, type_id expected_type) const;
 
     // Syntactically dereferencings of records and records behind pointers look
     // the same and end up in the same AST nodes, we need a way to get to the

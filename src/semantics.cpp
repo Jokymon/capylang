@@ -18,7 +18,7 @@ namespace
         }
 
     private:
-        bool is_concrete(type_id type, std::unordered_set<size_t>& visited) const
+        bool is_fully_resolved(type_id type, std::unordered_set<size_t>& visited) const
         {
             if (type == ILLEGAL_TYPE || to_index(type) >= parse_context.types.size())
                 return false;
@@ -38,24 +38,24 @@ namespace
                     using T = std::decay_t<decltype(concrete)>;
                     if constexpr (std::is_same_v<T, pointer_type>)
                     {
-                        return is_concrete(concrete.to, visited);
+                        return is_fully_resolved(concrete.to, visited);
                     }
                     else if constexpr (std::is_same_v<T, array_type>)
                     {
-                        return is_concrete(concrete.element_type, visited);
+                        return is_fully_resolved(concrete.element_type, visited);
                     }
                     else if constexpr (std::is_same_v<T, record_type>)
                     {
                         for (const auto& field : concrete.fields)
-                            if (!is_concrete(field.second, visited))
+                            if (!is_fully_resolved(field.second, visited))
                                 return false;
                     }
                     else if constexpr (std::is_same_v<T, function_type>)
                     {
                         for (auto parameter : concrete.parameter_types)
-                            if (!is_concrete(parameter, visited))
+                            if (!is_fully_resolved(parameter, visited))
                                 return false;
-                        return is_concrete(concrete.return_type, visited);
+                        return is_fully_resolved(concrete.return_type, visited);
                     }
                     return true;
                 },
@@ -66,7 +66,7 @@ namespace
         void check(type_id type, source_position location, const std::string& description)
         {
             std::unordered_set<size_t> visited;
-            if (!is_concrete(type, visited))
+            if (!is_fully_resolved(type, visited))
             {
                 append_error_at(location, "Cannot determine type of " + description + "; add an explicit type annotation");
             }
@@ -416,12 +416,12 @@ void semantic_analyser::leave(ast::array_index& n)
     }
 
     const auto* array = get_type_from_node<array_type>(parse_context.types[to_index(pointed_type.value())]);
-    if (array != nullptr && index->magnitude >= array->length)
+    if (array != nullptr && array->length.has_value() && index->magnitude >= array->length.value())
     {
         append_error_at(
             index->location.start,
             "Array index " + literal_repr(*index) + " is out of bounds for array of length " +
-                std::to_string(array->length)
+                std::to_string(array->length.value())
         );
     }
 }
@@ -536,7 +536,7 @@ void semantic_analyser::leave(ast::function_call& n)
     auto declared_type = parse_context.types[to_index(symbol.signature.function_type)];
     auto* declared_function_type = get_type_from_node<function_type>(declared_type);
 
-    if (!actual_func_type.is_call_signature_eq(*declared_function_type))
+    if (!actual_func_type.is_call_signature_compatible(*declared_function_type, parse_context))
     {
         append_error_at(
             n.location.start,
@@ -616,7 +616,7 @@ void semantic_analyser::leave(ast::let_expression& n)
     }
 
     const auto& symbol = parse_context.symbol_at(n.symbol_ref);
-    if (parse_context.resolved_type(symbol.symbol_type) != init_type)
+    if (!parse_context.is_assignable(init_type, symbol.symbol_type))
     {
         append_error_at(
             n.location.start,
@@ -761,7 +761,7 @@ void semantic_analyser::leave(ast::binary_expression& n)
             auto resolved_lhs = parse_context.resolved_type(lhs_type);
             auto resolved_rhs = parse_context.resolved_type(rhs_type);
             if (parse_context.is_resolved(resolved_lhs) && parse_context.is_resolved(resolved_rhs) &&
-                resolved_lhs != resolved_rhs)
+                !parse_context.is_assignable(resolved_rhs, resolved_lhs))
             {
                 append_error_at(
                     n.op_range.start,

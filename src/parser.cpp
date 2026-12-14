@@ -1374,12 +1374,13 @@ type_id parser::parse_type_reference()
     }
 
     std::optional<std::uint32_t> array_length;
-    if (capy_lexer->ahead_is_sym(token_symbol::sym_square_open))
+    const bool is_array = capy_lexer->ahead_is_sym(token_symbol::sym_square_open);
+    if (is_array)
     {
         const auto opening = capy_lexer->expect<token_symbol>();
         if (!is_pointer)
         {
-            append_error_at(opening.location.start, "Array types require a pointer; use '*[N]T'");
+            append_error_at(opening.location.start, "Array types require a pointer; use '*[N]T' or '*[]T'");
         }
 
         const bool has_length_literal = capy_lexer->ahead_is<token_integer>();
@@ -1403,7 +1404,7 @@ type_id parser::parse_type_reference()
                 array_length = static_cast<std::uint32_t>(length.number);
             }
         }
-        else
+        else if (!capy_lexer->ahead_is_sym(token_symbol::sym_square_close))
         {
             append_error("Expecting a positive integer literal for the array length");
         }
@@ -1457,9 +1458,9 @@ type_id parser::parse_type_reference()
         append_error("Expecting an identifier for the type specification");
     }
 
-    if (array_length.has_value())
+    if (is_array)
     {
-        type_spec = parse_context.intern(array_type{type_spec.value(), array_length.value()});
+        type_spec = parse_context.intern(array_type{type_spec.value(), array_length});
     }
 
     if (is_pointer)

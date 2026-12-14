@@ -1,15 +1,15 @@
 #include "symbol.hpp"
 #include <ranges>
 
-bool function_type::is_call_signature_eq(const function_type& other)
+bool function_type::is_call_signature_compatible(const function_type& expected, const context& ctx) const
 {
-    if (parameter_types.size() != other.parameter_types.size())
+    if (parameter_types.size() != expected.parameter_types.size())
     {
         return false;
     }
-    for (auto [this_id, other_id] : std::views::zip(parameter_types, other.parameter_types))
+    for (auto [actual_type, expected_type] : std::views::zip(parameter_types, expected.parameter_types))
     {
-        if (this_id != other_id)
+        if (!ctx.is_assignable(actual_type, expected_type))
         {
             return false;
         }
@@ -192,6 +192,36 @@ bool context::resolve(type_id idx1, type_id idx2)
     return false;
 }
 
+bool context::is_assignable(type_id actual_type, type_id expected_type) const
+{
+    // Invalid expressions must not become assignable through type resolution.
+    if (actual_type == ILLEGAL_TYPE || expected_type == ILLEGAL_TYPE)
+    {
+        return false;
+    }
+
+    const auto actual_id = resolved_type(actual_type);
+    const auto expected_id = resolved_type(expected_type);
+    if (actual_id == expected_id)
+    {
+        return true;
+    }
+
+    const auto actual_target = derefed_type(actual_id);
+    const auto expected_target = derefed_type(expected_id);
+    if (!actual_target.has_value() || !expected_target.has_value())
+    {
+        return false;
+    }
+
+    const auto* actual_array = get_type_from_node<array_type>(types[to_index(actual_target.value())]);
+    const auto* expected_array = get_type_from_node<array_type>(types[to_index(expected_target.value())]);
+    // Fixed array pointers can initialise runtime-length arrays of the same element type.
+    return actual_array != nullptr && expected_array != nullptr &&
+        actual_array->length.has_value() && !expected_array->length.has_value() &&
+        resolved_type(actual_array->element_type) == resolved_type(expected_array->element_type);
+}
+
 std::optional<type_id> context::record_behind(type_id record_or_pointer_type) const
 {
     if (is_pointer_type(record_or_pointer_type))
@@ -348,7 +378,11 @@ std::string context::repr(type_id type_idx) const
                         }
                         else if constexpr (std::is_same_v<K, array_type>)
                         {
-                            return "[" + std::to_string(k.length) + "]" + repr(k.element_type);
+                            if (k.length.has_value())
+                            {
+                                return "[" + std::to_string(k.length.value()) + "]" + repr(k.element_type);
+                            }
+                            return "[]" + repr(k.element_type);
                         }
                         else if constexpr (std::is_same_v<K, record_type>)
                         {
