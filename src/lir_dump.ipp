@@ -146,6 +146,12 @@ namespace lir
             case binary_op_t::Shr:
                 out << "Shr";
                 return;
+            case binary_op_t::AndOpArith:
+                out << "AndOpArith";
+                return;
+            case binary_op_t::OrOpArith:
+                out << "OrOpArith";
+                return;
         }
         out << "<unknown BinaryOp>";
     }

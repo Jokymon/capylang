@@ -3,6 +3,11 @@
 #include "parser.hpp"
 #include "wasm_ir.hpp"
 
+inline std::string flattened_field_name(const std::string& name, size_t index)
+{
+    return name + "." + std::to_string(index);
+}
+
 class lowering_strategy
 {
 public:

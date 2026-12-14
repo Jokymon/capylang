@@ -234,6 +234,38 @@ fn _start() {
 
 
 @pytest.mark.good
+def test_arithmetic_and_operation_works():
+    """
+import wasi_snapshot_preview1::proc_exit(exit_code: u32) as proc_exit;
+
+@export
+fn _start() {
+    let a = 0x60u32;
+    let b = 0x40u32;
+    proc_exit(a & b)
+}"""
+    exit_code, _ = tools.run_test_code(tools.get_doc_str())
+
+    assert exit_code == 0x40
+
+
+@pytest.mark.good
+def test_arithmetic_or_operation_works():
+    """
+import wasi_snapshot_preview1::proc_exit(exit_code: u32) as proc_exit;
+
+@export
+fn _start() {
+    let a = 0x60u32;
+    let b = 0x40u32;
+    proc_exit(a | b)
+}"""
+    exit_code, _ = tools.run_test_code(tools.get_doc_str())
+
+    assert exit_code == 0x60
+
+
+@pytest.mark.good
 def test_right_shifting_works():
     """
 import wasi_snapshot_preview1::proc_exit(exit_code: u32) as proc_exit;
@@ -250,7 +282,7 @@ fn _start() {
 
 
 @pytest.mark.good
-def test_right_shifting_works():
+def test_left_shifting_works():
     """
 import wasi_snapshot_preview1::proc_exit(exit_code: u32) as proc_exit;
 
