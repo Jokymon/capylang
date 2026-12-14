@@ -33,7 +33,9 @@ namespace lir
         AndOp,
         OrOp,
         Shl,
-        Shr
+        Shr,
+        AndOpArith,
+        OrOpArith
     };
 
     struct location;

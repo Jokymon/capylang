@@ -36,3 +36,6 @@ shelf/
 
 # project local shell history file(s)
 .shell/
+
+# Rust AoT launcher artifacts
+capylang-aot/target/
