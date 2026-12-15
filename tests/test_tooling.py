@@ -38,7 +38,8 @@ def test_antlr_grammar_recognizes_array_initialisations(tmp_path):
 
 @pytest.mark.tooling
 @pytest.mark.no_compile_matrix
-def test_antlr_grammar_recognizes_array_indexing(tmp_path):
+@pytest.mark.parametrize("array_type", ["*[3]u32", "*[]u32"])
+def test_antlr_grammar_recognizes_array_indexing(tmp_path, array_type):
     assert verify_grammar.generate_parser_files() == 0
     cases = [
         ("values[index]", True),
@@ -56,5 +57,5 @@ def test_antlr_grammar_recognizes_array_indexing(tmp_path):
     ]
     for index, (expression, accepted) in enumerate(cases):
         source = tmp_path / f"array-index-{index}.capy"
-        source.write_text(f"fn sample() {{ {expression}; }}", encoding="utf-8")
+        source.write_text(f"fn sample(values: {array_type}) {{ {expression}; }}", encoding="utf-8")
         assert verify_grammar.parse_file(source.as_posix()) is accepted

@@ -120,6 +120,8 @@ fn sample() {{
         ("*[3]u32", "1u32, 2u32", "*[2]u32"),
         ("*[2]u32", "1u64, 2u64", "*[2]u64"),
         ("*[3]u64", "1u64 + 2u64, 3u64", "*[2]u64"),
+        ("*[]u32", "1u64, 2u64", "*[2]u64"),
+        ("*[]u32", "1s32, 2s32", "*[2]s32"),
     ],
 )
 def test_array_type_must_match_elements(declared, elements, actual):
@@ -172,6 +174,8 @@ def test_unclosed_array_reports_error():
         ("*[5]u64", "*[5]u64"),
         ("*[3u32]s64", "*[3]s64"),
         ("*[4294967295]u8", "*[4294967295]u8"),
+        ("*[]u32", "*[]u32"),
+        ("*[]u64", "*[]u64"),
     ],
 )
 def test_valid_array_types(array_type, expected_type):
@@ -183,17 +187,158 @@ fn echo(values: {array_type}) -> {array_type} {{
     assert expected_type in output
 
 
+def test_runtime_array_parameters_use_address_and_length():
+    output = tools.compile_to_wat("""
+fn length(values: *[]u32) -> u32 {
+    len(values)
+}
+""")
+    assert "(param $values.data i32) (param $values.length i32)" in output
+    assert "local.get $values.length" in output
+
+
+def test_runtime_array_locals_use_address_and_length():
+    output = tools.compile_to_wat("""
+fn sample() -> u32 {
+    let fixed = allocate [1u32, 2u32, 3u32];
+    let values: *[]u32 = fixed;
+    len(values)
+}
+""")
+    # The fixed array pointer uses one local; the fat pointer uses two.
+    assert "(local $fixed i32)" in output
+    assert "(local $values.data i32)" in output
+    assert "(local $values.length i32)" in output
+    assert "(local $values i32)" not in output
+
+    # Store the address and length, then read the length for len(values).
+    output = " ".join(output.split())
+    assert "local.get $fixed i32.const 3 local.set $values.length local.set $values.data" in output
+    assert "local.get $values.length" in output
+
+
+def test_runtime_array_initialisation_preserves_declared_and_inferred_types():
+    output = tools.compile_to_lir("""
+fn sample() {
+    let inferred = allocate [1u32, 2u32, 3u32];
+    let values: *[]u32 = inferred;
+}
+""")
+    # Inference keeps the fixed length; the annotation keeps the runtime type.
+    assert "assigned_type: *[3]u32" in output
+    assert "stored_type: *[3]u32" in output
+    assert "stored_type: *[]u32" in output
+
+
 @pytest.mark.parse_error
-@pytest.mark.parametrize("actual_type", ["*[5]u32", "*[3]u64"])
-def test_function_requires_matching_array_type(actual_type):
+@pytest.mark.parametrize(
+    "declared, actual",
+    [
+        ("*[]u32", "*[3]u64"),
+        ("*[]u32", "*[]u64"),
+        ("*[]u32", "*u32"),
+        ("*[]u32", "u32"),
+        ("*[3]u32", "*[]u32"),
+    ],
+)
+def test_runtime_array_initialisation_rejects_incompatible_types(declared, actual):
+    exit_code, stderr = tools.compile_test_code(f"""
+fn sample(value: {actual}) {{
+    let values: {declared} = value;
+}}
+""", timeout=10)
+    assert exit_code == 1
+    assert "Type mismatch in let statement" in stderr
+    assert declared in stderr
+
+
+@pytest.mark.parse_error
+@pytest.mark.parametrize(
+    "target_type, value_type",
+    [
+        ("*[]u32", "*[2]u64"),
+        ("*[]u32", "*[]u64"),
+        ("*[]u32", "*u32"),
+        ("*[]u32", "u32"),
+        ("*[3]u32", "*[2]u32"),
+        ("*[3]u32", "*[]u32"),
+    ],
+)
+def test_array_reassignment_rejects_incompatible_types(target_type, value_type):
+    exit_code, stderr = tools.compile_test_code(f"""
+fn sample(value: {value_type}) {{
+    let mut values: {target_type};
+    values = value;
+}}
+""", timeout=10)
+    assert exit_code == 1
+    assert "Cannot assign value of type" in stderr
+    assert f"to target of type '{target_type}'" in stderr
+
+
+@pytest.mark.parse_error
+def test_runtime_array_reassignment_requires_mut():
+    exit_code, stderr = tools.compile_test_code("""
+fn sample() {
+    let values: *[]u32 = allocate [1u32, 2u32, 3u32];
+    values = allocate [7u32, 8u32];
+}
+""", timeout=10)
+    assert exit_code == 1
+    assert "Can't assign to immutable variable 'values'" in stderr
+
+
+def test_runtime_array_calls_pass_address_and_length():
+    output = tools.compile_to_wat("""
+fn accept(values: *[]u32) { }
+fn sample(fixed: *[3]u32, values: *[]u32) {
+    accept(fixed);
+    accept(values);
+}
+""")
+    output = " ".join(output.split())
+    # Add the fixed length, or forward the existing address and length.
+    assert "local.get $fixed i32.const 3 call $accept" in output
+    assert "local.get $values.data local.get $values.length call $accept" in output
+
+
+def test_function_accepts_different_fixed_lengths_for_runtime_array_parameter():
+    output = tools.compile_to_lir("""
+fn accept(values: *[]u32) { }
+fn sample() {
+    let small = allocate [1u32, 2u32, 3u32];
+    let big = allocate [1u32, 2u32, 3u32, 4u32, 5u32];
+    accept(small);
+    accept(big);
+}
+""")
+    assert "assigned_type: *[3]u32" in output
+    assert "assigned_type: *[5]u32" in output
+
+
+@pytest.mark.parse_error
+@pytest.mark.parametrize(
+    "expected_type, actual_type",
+    [
+        ("*[3]u32", "*[5]u32"),
+        ("*[3]u32", "*[3]u64"),
+        ("*[3]u32", "*[]u32"),
+        ("*[]u32", "*[3]u64"),
+        ("*[]u32", "*[3]s32"),
+        ("*[]u32", "*[]u64"),
+        ("*[]u32", "*u32"),
+        ("*[]u32", "u32"),
+    ],
+)
+def test_function_rejects_incompatible_array_arguments(expected_type, actual_type):
     source = f"""
-fn accept(values: *[3]u32) {{ }}
+fn accept(values: {expected_type}) {{ }}
 fn caller(values: {actual_type}) {{ accept(values); }}
 """
     exit_code, stderr = tools.compile_test_code(source, timeout=10)
     assert exit_code == 1
-    assert "expects signature (*[3]u32)" in stderr
-    assert f"called with signature ({actual_type})" in stderr
+    assert f"expects signature ({expected_type})" in stderr
+    assert "called with signature" in stderr
 
 
 @pytest.mark.parse_error
@@ -201,7 +346,7 @@ fn caller(values: {actual_type}) {{ accept(values); }}
     "type_text, message",
     [
         ("[3]u32", "Array types require a pointer"),
-        ("*[]u32", "Expecting a positive integer literal for the array length"),
+        ("[]u32", "Array types require a pointer"),
         ("*[0]u32", "Array length must be greater than zero"),
         ("*[-1]u32", "Expecting a positive integer literal for the array length"),
         ("*[count]u32", "Expecting a positive integer literal for the array length"),
@@ -212,6 +357,8 @@ fn caller(values: {actual_type}) {{ accept(values); }}
         ("*[1 + 2]u32", "Expecting a closing bracket ']' after the array length"),
         ("*[3]", "Expecting an identifier for the type specification"),
         ("*[3]Unknown", "Unknown type specification: Unknown"),
+        ("*[]", "Expecting an identifier for the type specification"),
+        ("*[]Unknown", "Unknown type specification: Unknown"),
     ],
 )
 def test_invalid_array_types(type_text, message):

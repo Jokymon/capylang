@@ -54,6 +54,20 @@ fn _start() {
     print_u32(len(old)); // 3
     print("\n");
 
+    // Declare first, then assign arrays of different lengths later.
+    let mut delayed: *[]u32;
+    delayed = allocate [4u32, 5u32];
+    print_u32(len(delayed)); // 2
+    print("\n");
+    print_u32(delayed[0u32]); // 4
+    print("\n");
+    
+    delayed = allocate [14u32, 15u32, 16u32];
+    print_u32(len(delayed)); // 3
+    print("\n");
+    print_u32(delayed[0u32]); // 14
+    print("\n");
+
     // RUNTIME ERROR: uncomment to check the bounds trap.
     // let invalid_index = 3u32;
     // print_u32(values[invalid_index]);
