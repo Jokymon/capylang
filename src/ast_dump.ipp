@@ -668,6 +668,73 @@ inline void dump(
 
 template <class Context>
 inline void dump(
+    std::ostream& out, Context& ctx, const array_initialisation& value, int indent) {
+    dump_detail::write_indent(out, indent);
+    out << "_type: ArrayInitialisation\n";
+    dump_detail::write_indent(out, indent);
+    out << "location:";
+    out.put(' ');
+    dump_value(out, ctx, value.location);
+    out.put('\n');
+    dump_detail::write_indent(out, indent);
+    out << "elements:";
+    if (value.elements.empty()) {
+        out << " []\n";
+    } else {
+        out.put('\n');
+        for (const auto& item : value.elements) {
+            dump_detail::write_indent(out, indent + 4);
+            out.put('-');
+            if (!item) {
+                out << " null\n";
+            } else {
+                out.put('\n');
+                dump(out, ctx, *item, indent + 8);
+            }
+        }
+    }
+    dump_detail::write_indent(out, indent);
+    out << "assigned_type:";
+    out.put(' ');
+    dump_value(out, ctx, value.assigned_type);
+    out.put('\n');
+}
+
+template <class Context>
+inline void dump(
+    std::ostream& out, Context& ctx, const array_index& value, int indent) {
+    dump_detail::write_indent(out, indent);
+    out << "_type: ArrayIndex\n";
+    dump_detail::write_indent(out, indent);
+    out << "location:";
+    out.put(' ');
+    dump_value(out, ctx, value.location);
+    out.put('\n');
+    dump_detail::write_indent(out, indent);
+    out << "array:";
+    if (!value.array) {
+        out << " null\n";
+    } else {
+        out.put('\n');
+        dump(out, ctx, *value.array, indent + 4);
+    }
+    dump_detail::write_indent(out, indent);
+    out << "index:";
+    if (!value.index) {
+        out << " null\n";
+    } else {
+        out.put('\n');
+        dump(out, ctx, *value.index, indent + 4);
+    }
+    dump_detail::write_indent(out, indent);
+    out << "assigned_type:";
+    out.put(' ');
+    dump_value(out, ctx, value.assigned_type);
+    out.put('\n');
+}
+
+template <class Context>
+inline void dump(
     std::ostream& out, Context& ctx, const function_head& value, int indent) {
     dump_detail::write_indent(out, indent);
     out << "_type: FunctionHead\n";

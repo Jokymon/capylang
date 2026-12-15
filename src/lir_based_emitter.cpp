@@ -2,6 +2,8 @@
 #include "lower_cabi.hpp"
 #include "symbol.hpp"
 #include "tools.hpp"
+#include <cstdlib>
+#include <limits>
 #include <ranges>
 #include <variant>
 
@@ -45,6 +47,19 @@ size_t lir_type_size(const context& ctx, type_id idx)
                         return 0;
                     } else if constexpr (std::is_same_v<K, pointer_type>) {
                         return 4;
+                    } else if constexpr (std::is_same_v<K, array_type>) {
+                        if (!k.length.has_value())
+                        {
+                            CAPY_FAIL("Runtime-length arrays have no compile-time byte size");
+                            std::abort();
+                        }
+                        const auto length = k.length.value();
+                        const auto element_size = lir_type_size(ctx, k.element_type);
+                        if (element_size != 0 && length > std::numeric_limits<std::uint32_t>::max() / element_size) {
+                            CAPY_FAIL("Array byte size exceeds the Memory32 limit");
+                            std::abort();
+                        }
+                        return length * element_size;
                     } else if constexpr (std::is_same_v<K, record_type>) {
                         size_t size = 0;
                         for (const auto& field : k.fields) {
@@ -97,6 +112,10 @@ type_id lir_assigned_node_type(const lir::expr& node, context& ctx)
                 return ctx.BUILTIN_STRING;
             }
             else if constexpr (std::is_same_v<T, lir::load_expression>)
+            {
+                return n.assigned_type;
+            }
+            else if constexpr (std::is_same_v<T, lir::array_initialisation> || std::is_same_v<T, lir::array_index>)
             {
                 return n.assigned_type;
             }
@@ -480,6 +499,7 @@ lir_based_emitter::lir_based_emitter(compile_options options, context& ctx)
 : options(options)
 , parse_context(ctx)
 , lowering(new lower_cabi(ctx))
+, cur_func(nullptr)
 , cur_loop_block(nullptr)
 , cur_control_block(nullptr)
 , cur_expr(nullptr)
@@ -624,6 +644,7 @@ void lir_based_emitter::emit(const lir::function_definition& func_def)
         cur_mod->export_as(function_name.c_str(), func);
     }
     cur_expr = &func.function_body;
+    cur_func = &func;
 
     for (const auto& [identifier, symbol_id] : func_def.function_scope->symbol_table)
     {
@@ -638,6 +659,8 @@ void lir_based_emitter::emit(const lir::function_definition& func_def)
     {
         emit(*expression);
     }
+    cur_func = nullptr;
+    cur_expr = nullptr;
 }
 
 void lir_based_emitter::emit(const lir::while_statement& while_stmt)
@@ -672,6 +695,20 @@ void lir_based_emitter::emit(const lir::store_statement& store)
 {
     const auto& target_var = parse_context.symbol_at(store.target.base.symbol_ref);
 
+    const auto pointed_type = parse_context.derefed_type(parse_context.resolved_type(store.stored_type));
+    if (pointed_type.has_value() && target_var.kind == symbol_kind::local_var && store.target.projection.empty())
+    {
+        const auto* array = get_type_from_node<array_type>(parse_context.types[to_index(pointed_type.value())]);
+        if (array != nullptr && !array->length.has_value())
+        {
+            emit_array_argument(*store.value);
+            // The length is on top of the address on the WASM stack.
+            wasm_builder::local_set(*cur_expr, (target_var.name + ".length").c_str());
+            wasm_builder::local_set(*cur_expr, (target_var.name + ".data").c_str());
+            return;
+        }
+    }
+
     storage_loc sl = transform_symbol(parse_context, target_var);
     for (const auto& elem : store.target.projection)
     {
@@ -681,6 +718,25 @@ void lir_based_emitter::emit(const lir::store_statement& store)
     emit(*store.value);
 
     transform_store(parse_context, sl, *cur_expr);
+}
+
+void lir_based_emitter::emit(const lir::store_array_statement& store)
+{
+    const auto element_type = emit_checked_array_address(*store.array, *store.index);
+    CAPY_ASSERT(element_type == parse_context.resolved_type(store.stored_type), "Array store type must match its element type");
+
+    wasm_type storage_type;
+    if (parse_context.is_primitive_type(element_type, primitive_type::Char))
+    {
+        storage_type = wasm_type::i32;
+    }
+    else
+    {
+        storage_type = value_type_of(element_type);
+    }
+
+    emit(*store.value);
+    wasm_builder::store(*cur_expr, storage_type);
 }
 
 void lir_based_emitter::emit(const lir::store_string_statement& store)
@@ -859,13 +915,67 @@ void lir_based_emitter::emit(const lir::cast_expression& root)
 
 void lir_based_emitter::emit(const lir::function_call& func_call)
 {
-    for (const auto& argument : func_call.arguments)
+    const auto& func_symbol = parse_context.symbol_at(func_call.symbol_ref);
+    if (func_symbol.is_intrinsic && func_symbol.name == "len")
     {
-        // TODO: add ABI-related adaptations in the lowering here
+        CAPY_ASSERT(func_call.arguments.size() == 1, "len requires exactly one argument");
+        auto& argument = *func_call.arguments.front();
+        const auto argument_type = parse_context.resolved_type(lir_assigned_node_type(argument, parse_context));
+        const auto array_type_id = parse_context.derefed_type(argument_type);
+        CAPY_ASSERT(array_type_id.has_value(), "len requires an array pointer");
+        const auto* array = get_type_from_node<array_type>(parse_context.types[to_index(array_type_id.value())]);
+        CAPY_ASSERT(array != nullptr, "len requires an array type");
+
+        const auto length = array->length;
+        if (length.has_value())
+        {
+            // Preserve argument side effects, then replace the pointer with the fixed length.
+            emit(argument);
+            wasm_builder::drop(*cur_expr);
+            wasm_builder::const_val(*cur_expr, wasm_type::i32, length.value());
+        }
+        else
+        {
+            const auto* load = std::get_if<lir::load_expression>(&argument);
+            if (load == nullptr || !load->source.projection.empty())
+            {
+                CAPY_FAIL("len on runtime-length arrays requires a function parameter or local variable");
+                std::abort();
+            }
+            const auto& variable = parse_context.symbol_at(load->source.base.symbol_ref);
+            if (variable.kind != symbol_kind::argument && variable.kind != symbol_kind::local_var)
+            {
+                CAPY_FAIL("len on runtime-length arrays requires a function parameter or local variable");
+                std::abort();
+            }
+            wasm_builder::local_get(*cur_expr, (variable.name + ".length").c_str());
+        }
+        return;
+    }
+
+    const auto* signature = get_type_from_node<function_type>(parse_context.types[to_index(func_symbol.signature.function_type)]);
+    CAPY_ASSERT(signature != nullptr, "Function calls require a function type");
+
+    for (size_t i = 0; i < func_call.arguments.size(); ++i)
+    {
+        const auto& argument = func_call.arguments[i];
+        if (!func_symbol.is_intrinsic)
+        {
+            const auto parameter_type = parse_context.resolved_type(signature->parameter_types[i]);
+            const auto pointed_type = parse_context.derefed_type(parameter_type);
+            if (pointed_type.has_value())
+            {
+                const auto* array = get_type_from_node<array_type>(parse_context.types[to_index(pointed_type.value())]);
+                if (array != nullptr && !array->length.has_value())
+                {
+                    emit_array_argument(*argument);
+                    continue;
+                }
+            }
+        }
         emit(*argument);
     }
 
-    const auto& func_symbol = parse_context.symbol_at(func_call.symbol_ref);
     if (func_symbol.is_intrinsic)
     {
         if (func_symbol.name == "memory_size")
@@ -893,6 +1003,40 @@ void lir_based_emitter::emit(const lir::function_call& func_call)
     {
         wasm_builder::call(*cur_expr, func_call.function_name.c_str());
     }
+}
+
+void lir_based_emitter::emit_array_argument(lir::expr& argument)
+{
+    const auto argument_type = parse_context.resolved_type(lir_assigned_node_type(argument, parse_context));
+    const auto pointed_type = parse_context.derefed_type(argument_type);
+    CAPY_ASSERT(pointed_type.has_value(), "Array arguments require a pointer");
+    const auto* array = get_type_from_node<array_type>(parse_context.types[to_index(pointed_type.value())]);
+    CAPY_ASSERT(array != nullptr, "Array arguments require an array type");
+    const auto length = array->length;
+    if (length.has_value())
+    {
+        // Evaluate the pointer once, then add its fixed length.
+        emit(argument);
+        wasm_builder::const_val(*cur_expr, wasm_type::i32, length.value());
+        return;
+    }
+
+    const auto* load = std::get_if<lir::load_expression>(&argument);
+    if (load == nullptr || !load->source.projection.empty())
+    {
+        CAPY_FAIL("Runtime-length arrays require a function parameter or local variable");
+        std::abort();
+    }
+    const auto& variable = parse_context.symbol_at(load->source.base.symbol_ref);
+    if (variable.kind != symbol_kind::argument && variable.kind != symbol_kind::local_var)
+    {
+        CAPY_FAIL("Runtime-length arrays require a function parameter or local variable");
+        std::abort();
+    }
+
+    // Forward the existing address and length without copying elements.
+    wasm_builder::local_get(*cur_expr, (variable.name + ".data").c_str());
+    wasm_builder::local_get(*cur_expr, (variable.name + ".length").c_str());
 }
 
 void lir_based_emitter::emit(const lir::if_expression& if_expr)
@@ -948,6 +1092,135 @@ void lir_based_emitter::emit(const lir::allocate_record_expression& expr)
     wasm_builder::const_val(*cur_expr, wasm_type::i32, 4);
     wasm_builder::const_val(*cur_expr, wasm_type::i32, lir_type_size(parse_context, r_type));
     wasm_builder::call(*cur_expr, "cabi_realloc");
+}
+
+void lir_based_emitter::emit(const lir::array_initialisation& initialisation)
+{
+    if (cur_func == nullptr)
+    {
+        CAPY_FAIL("Array initialisation is only supported inside functions");
+        std::abort();
+    }
+
+    const auto array_type_id = parse_context.derefed_type(initialisation.assigned_type);
+    CAPY_ASSERT(array_type_id.has_value(), "Array initialisation must return a pointer");
+    const auto* array = get_type_from_node<array_type>(parse_context.types[to_index(array_type_id.value())]);
+    CAPY_ASSERT(array != nullptr, "Array initialisation must point to an array type");
+    CAPY_ASSERT(array->length.has_value() && initialisation.elements.size() == array->length.value(), "Array initialisation length must match its fixed type");
+
+    const auto element_type = parse_context.resolved_type(array->element_type);
+    if (!parse_context.primitive_type_of(element_type).has_value() && !parse_context.is_pointer_type(element_type))
+    {
+        CAPY_FAIL("Array initialisation currently requires scalar or pointer elements");
+        std::abort();
+    }
+    const auto element_size = lir_type_size(parse_context, element_type);
+    const auto array_size = lir_type_size(parse_context, array_type_id.value());
+    CAPY_ASSERT(element_size != 0, "Array elements must have a nonzero size");
+
+    // A separate temporary preserves this pointer across nested allocations.
+    // The dot prevents collisions with Capylang variable names.
+    const auto pointer_name = "array.data." + std::to_string(cur_func->locals.size());
+    cur_func->allocate_local(pointer_name.c_str(), wasm_type::i32);
+
+    wasm_builder::const_val(*cur_expr, wasm_type::i32, 0);
+    wasm_builder::const_val(*cur_expr, wasm_type::i32, 0);
+    wasm_builder::const_val(*cur_expr, wasm_type::i32, element_size);
+    wasm_builder::const_val(*cur_expr, wasm_type::i32, array_size);
+    wasm_builder::call(*cur_expr, "cabi_realloc");
+    wasm_builder::local_set(*cur_expr, pointer_name.c_str());
+
+    // Char occupies four bytes in memory, even though its ABI lowering uses i8.
+    const auto storage_type = parse_context.is_primitive_type(element_type, primitive_type::Char)
+                                  ? wasm_type::i32
+                                  : value_type_of(element_type);
+    for (size_t i = 0; i < initialisation.elements.size(); ++i)
+    {
+        wasm_builder::local_get(*cur_expr, pointer_name.c_str());
+        emit(*initialisation.elements[i]);
+        wasm_builder::store(*cur_expr, storage_type, i * element_size);
+    }
+    wasm_builder::local_get(*cur_expr, pointer_name.c_str());
+}
+
+type_id lir_based_emitter::emit_checked_array_address(lir::expr& array_expression, lir::expr& index_expression)
+{
+    if (cur_func == nullptr)
+    {
+        CAPY_FAIL("Array access is only supported inside functions");
+        std::abort();
+    }
+
+    const auto base_type = parse_context.resolved_type(lir_assigned_node_type(array_expression, parse_context));
+    const auto array_type_id = parse_context.derefed_type(base_type);
+    CAPY_ASSERT(array_type_id.has_value(), "Array access requires a pointer");
+    const auto* array = get_type_from_node<array_type>(parse_context.types[to_index(array_type_id.value())]);
+    CAPY_ASSERT(array != nullptr, "Array access requires an array type");
+    const auto length = array->length;
+    const auto element_type = parse_context.resolved_type(array->element_type);
+    if (!parse_context.primitive_type_of(element_type).has_value() && !parse_context.is_pointer_type(element_type))
+    {
+        CAPY_FAIL("Array access currently requires scalar or pointer elements");
+        std::abort();
+    }
+    const auto element_size = lir_type_size(parse_context, element_type);
+
+    const auto pointer_name = "array.base." + std::to_string(cur_func->locals.size());
+    cur_func->allocate_local(pointer_name.c_str(), wasm_type::i32);
+    const auto index_name = "array.index." + std::to_string(cur_func->locals.size());
+    cur_func->allocate_local(index_name.c_str(), wasm_type::i32);
+
+    // Preserve address and length before evaluating the index.
+    std::string length_name;
+    if (length.has_value())
+    {
+        emit(array_expression);
+    }
+    else
+    {
+        length_name = "array.length." + std::to_string(cur_func->locals.size());
+        cur_func->allocate_local(length_name.c_str(), wasm_type::i32);
+        emit_array_argument(array_expression);
+        wasm_builder::local_set(*cur_expr, length_name.c_str());
+        }
+    wasm_builder::local_set(*cur_expr, pointer_name.c_str());
+    emit(index_expression);
+    wasm_builder::local_set(*cur_expr, index_name.c_str());
+
+    wasm_builder::local_get(*cur_expr, index_name.c_str());
+    if (length.has_value())
+    {
+        wasm_builder::const_val(*cur_expr, wasm_type::i32, length.value());
+    }
+    else
+    {
+        wasm_builder::local_get(*cur_expr, length_name.c_str());
+    }
+    wasm_builder::gte(*cur_expr, wasm_type::u32);
+    auto& out_of_bounds = wasm_builder::if_block(*cur_expr, cur_control_block, wasm_type::none);
+    wasm_builder::unreachable(out_of_bounds.then_block);
+
+    wasm_builder::local_get(*cur_expr, pointer_name.c_str());
+    wasm_builder::local_get(*cur_expr, index_name.c_str());
+    wasm_builder::const_val(*cur_expr, wasm_type::i32, element_size);
+    wasm_builder::mul(*cur_expr, wasm_type::i32);
+    wasm_builder::add(*cur_expr, wasm_type::i32);
+    return element_type;
+}
+
+void lir_based_emitter::emit(const lir::array_index& access)
+{
+    const auto element_type = emit_checked_array_address(*access.array, *access.index);
+    wasm_type storage_type;
+    if (parse_context.is_primitive_type(element_type, primitive_type::Char))
+    {
+        storage_type = wasm_type::i32;
+    }
+    else
+    {
+        storage_type = value_type_of(element_type);
+    }
+    wasm_builder::load(*cur_expr, storage_type);
 }
 
 void lir_based_emitter::emit(const lir::string_literal& literal)

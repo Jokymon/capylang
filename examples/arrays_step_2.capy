@@ -1,0 +1,74 @@
+include "/lib/io.capy"
+
+// Step 2: pass arrays of different lengths and initialise local fat pointers.
+
+// The same function accepts arrays with different lengths.
+fn sum(values: *[]u32) -> u32 {
+    let mut total = 0u32;
+    let mut i = 0u32;
+    // Use the length passed together with the address.
+    while i < len(values) {
+        total = total + values[i];
+        i = i + 1u32;
+    }
+    total
+}
+
+@export
+fn _start() {
+    let small = allocate [1u32, 2u32, 3u32];
+    let big = allocate [1u32, 2u32, 3u32, 4u32, 5u32];
+
+    // Pass address and length without copying the elements.
+    // small: length 3; big: length 5.
+    print_u32(sum(small)); // 6
+    print("\n");
+    print_u32(sum(big));   // 15
+    print("\n");
+
+    // Store address and length in a local fat pointer.
+    let mut values: *[]u32 = allocate [1u32, 2u32, 3u32];
+    print_u32(len(values)); // 3
+    print("\n");
+
+    // Read and write through the local fat pointer.
+    let first = values[0u32];
+    print_u32(first); // 1
+    print("\n");
+    let index = 1u32;
+    values[index] = 99u32;
+    print_u32(values[index]); // 99
+    print("\n");
+
+    // A local fat pointer can also be passed to the same function.
+    print_u32(sum(values)); // 103
+    print("\n");
+
+    // Replace address and length; the old fat pointer still refers to the old array.
+    let old = values;
+    values = allocate [7u32, 8u32];
+    print_u32(len(values)); // 2
+    print("\n");
+    print_u32(sum(values)); // 15
+    print("\n");
+    print_u32(len(old)); // 3
+    print("\n");
+
+    // Declare first, then assign arrays of different lengths later.
+    let mut delayed: *[]u32;
+    delayed = allocate [4u32, 5u32];
+    print_u32(len(delayed)); // 2
+    print("\n");
+    print_u32(delayed[0u32]); // 4
+    print("\n");
+    
+    delayed = allocate [14u32, 15u32, 16u32];
+    print_u32(len(delayed)); // 3
+    print("\n");
+    print_u32(delayed[0u32]); // 14
+    print("\n");
+
+    // RUNTIME ERROR: uncomment to check the bounds trap.
+    // let invalid_index = 3u32;
+    // print_u32(values[invalid_index]);
+}
