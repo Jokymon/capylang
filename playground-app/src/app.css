@@ -1,0 +1,82 @@
+/* Global kept minimal; theme tokens shared across components */
+:root {
+  color-scheme: light;
+  --bg: #f4f4f5;
+  --surface: #ffffff;
+  --surface-subtle: #f4f4f5;
+  --surface-hover: #e4e4e7;
+  --surface-active: #e4e4e7;
+  --border: #d4d4d8;
+  --border-strong: #888888;
+  --border-hover: #a1a1aa;
+  --text: #1a1a1a;
+  --text-strong: #18181b;
+  --text-muted: #52525b;
+  --text-hint: #71717a;
+  --btn-primary-bg: #222222;
+  --btn-primary-hover: #444444;
+  --btn-primary-border: #333333;
+  --btn-primary-text: #ffffff;
+  --btn-bg: #ffffff;
+  --btn-hover: #eeeeee;
+  --btn-text: #222222;
+  --console-bg: #e4e4e7;
+  --console-header: #d4d4d8;
+  --console-close-bg: #f4f4f5;
+  --console-close-hover: #ffffff;
+  --console-close-text: #3f3f46;
+  --console-close-border: #a1a1aa;
+  --console-close-hover-border: #71717a;
+  --editor-bg: #fafafa;
+  --editor-border: #cccccc;
+  --resizer-bg: #d4d4d8;
+  --resizer-hover: #a1a1aa;
+  --menu-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #09090b;
+  --surface: #18181b;
+  --surface-subtle: #27272a;
+  --surface-hover: #3f3f46;
+  --surface-active: #3f3f46;
+  --border: #27272a;
+  --border-strong: #52525b;
+  --border-hover: #71717a;
+  --text: #f4f4f5;
+  --text-strong: #fafafa;
+  --text-muted: #a1a1aa;
+  --text-hint: #a1a1aa;
+  --btn-primary-bg: #e4e4e7;
+  --btn-primary-hover: #ffffff;
+  --btn-primary-border: #d4d4d8;
+  --btn-primary-text: #18181b;
+  --btn-bg: #27272a;
+  --btn-hover: #3f3f46;
+  --btn-text: #f4f4f5;
+  --console-bg: #121215;
+  --console-header: #1c1c21;
+  --console-close-bg: #27272a;
+  --console-close-hover: #3f3f46;
+  --console-close-text: #e4e4e7;
+  --console-close-border: #52525b;
+  --console-close-hover-border: #71717a;
+  --editor-bg: #111114;
+  --editor-border: #27272a;
+  --resizer-bg: #27272a;
+  --resizer-hover: #52525b;
+  --menu-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
