@@ -152,6 +152,55 @@ fn _start() {
     assert exit_code == 18
 
 
+@pytest.mark.good
+def test_record_argument_field_name_does_not_collide_with_argument():
+    """
+import wasi_snapshot_preview1::proc_exit(exit_code: u32) as proc_exit;
+
+record s {
+    field: u32,
+};
+
+fn sum(value: s, value_0: u32) -> u32 {
+    value.field + value_0
+}
+
+@export
+fn _start() {
+    let value: s = s{
+        field=7u32,
+    };
+    proc_exit(sum(value, 5u32))
+}
+"""
+    exit_code, _ = tools.run_test_code(tools.get_doc_str())
+
+    assert exit_code == 12
+
+
+@pytest.mark.good
+def test_record_local_field_name_does_not_collide_with_local():
+    """
+import wasi_snapshot_preview1::proc_exit(exit_code: u32) as proc_exit;
+
+record s {
+    field: u32,
+};
+
+@export
+fn _start() {
+    let value: s = s{
+        field=7u32,
+    };
+    let value_0: u32 = 5u32;
+    proc_exit(value.field + value_0)
+}
+"""
+    exit_code, _ = tools.run_test_code(tools.get_doc_str())
+
+    assert exit_code == 12
+
+
 # ######## FAILURE HANDLING ###########
 @pytest.mark.parse_error
 def test_failure_initialising_unknown_record_type_does_not_hang():

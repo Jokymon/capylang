@@ -33,6 +33,24 @@ fn _start() {
 
 
 @pytest.mark.good
+def test_single_backslash_zero_is_supported():
+    """
+import wasi_snapshot_preview1::proc_exit(exit_code: u32) as proc_exit;
+
+@export
+fn _start() {
+    let s: string = "\\0\\u{11}Yaddayadda";
+    let val1 = *s.ptr as u32;
+    let mut val2_ptr: *u8 = s.ptr;
+    val2_ptr = ((val2_ptr as u32) + 1u32) as *u8;
+    proc_exit(val1 + *val2_ptr as u32)
+}"""
+    exit_code, _ = tools.run_test_code(tools.get_doc_str())
+
+    assert exit_code == 0x11
+
+
+@pytest.mark.good
 def test_string_with_escaped_unicode_char_in_ascii_range():
     """
 import wasi_snapshot_preview1::proc_exit(exit_code: u32) as proc_exit;
@@ -205,6 +223,26 @@ fn len(s: string) -> u32
 @export
 fn _start() {
     proc_exit(len("hello"))
+}"""
+    exit_code, _ = tools.run_test_code(tools.get_doc_str())
+
+    assert exit_code == 5
+
+
+@pytest.mark.good
+def test_assigning_string_to_global_variable():
+    """
+import wasi_snapshot_preview1::proc_exit(exit_code: u32) as proc_exit;
+
+global s: string = "hello";
+global s_1: u32 = 7u32;
+
+@export
+fn _start() {
+    if *s.ptr != 104u8 {
+        proc_exit(1u32);
+    }
+    proc_exit(s.size)
 }"""
     exit_code, _ = tools.run_test_code(tools.get_doc_str())
 

@@ -254,7 +254,7 @@ storage_loc transform_place(const context& parse_context, const storage_loc& sto
                             CAPY_ASSERT(rec_type != nullptr, "Trying to access a field of an non-record type");
 
                             return sl_argument{
-                                .name = arg.name + "_" + std::to_string(f.index),
+                                .name = flattened_field_name(arg.name, f.index),
                                 .type = rec_type->fields[f.index].second
                             };
                         },
@@ -272,7 +272,7 @@ storage_loc transform_place(const context& parse_context, const storage_loc& sto
                             CAPY_ASSERT(rec_type_spec != nullptr, "Fatal error while assume that we are dealing with a record");
 
                             return sl_local_var{
-                                .name = local.name + "_" + std::to_string(f.index),
+                                .name = flattened_field_name(local.name, f.index),
                                 .type = rec_type_spec->fields[f.index].second
                             };
                         },
@@ -283,7 +283,7 @@ storage_loc transform_place(const context& parse_context, const storage_loc& sto
                             CAPY_ASSERT(rec_type != nullptr, "Trying to access a field of an non-record type");
 
                             return sl_global_var{
-                                .name = global.name + "_" + std::to_string(f.index),
+                                .name = flattened_field_name(global.name, f.index),
                                 .type = rec_type->fields[f.index].second
                             };
                         },
@@ -328,7 +328,7 @@ void transform_load(const context& parse_context, const storage_loc& storage, wa
                     size_t field_index = 0;
                     for (const auto& field_definition : rec_type->fields)
                     {
-                        wasm_builder::local_get(code_block, (arg.name + "_" + std::to_string(field_index)).c_str());
+                        wasm_builder::local_get(code_block, flattened_field_name(arg.name, field_index).c_str());
                         field_index++;
                     }
                 }
@@ -346,7 +346,7 @@ void transform_load(const context& parse_context, const storage_loc& storage, wa
                     size_t field_index = 0;
                     for (const auto& field_definition : rec_type->fields)
                     {
-                        wasm_builder::local_get(code_block, (local.name + "_" + std::to_string(field_index)).c_str());
+                        wasm_builder::local_get(code_block, flattened_field_name(local.name, field_index).c_str());
                         field_index++;
                     }
                 }
@@ -364,7 +364,7 @@ void transform_load(const context& parse_context, const storage_loc& storage, wa
                     size_t field_index = 0;
                     for (const auto& field_definition : rec_type->fields)
                     {
-                        wasm_builder::global_get(code_block, (global.name + "_" + std::to_string(field_index)).c_str());
+                        wasm_builder::global_get(code_block, flattened_field_name(global.name, field_index).c_str());
                         field_index++;
                     }
                 }
@@ -408,7 +408,7 @@ void transform_store(const context& parse_context, const storage_loc& storage, w
                     for (const auto& field_definition : rec_type->fields)
                     {
                         // TODO: do we need to reverse the field order here?
-                        wasm_builder::local_set(code_block, (arg.name + "_" + std::to_string(field_index)).c_str());
+                        wasm_builder::local_set(code_block, flattened_field_name(arg.name, field_index).c_str());
                         field_index++;
                     }
                 }
@@ -427,7 +427,7 @@ void transform_store(const context& parse_context, const storage_loc& storage, w
                     for (const auto& field_definition : rec_type->fields)
                     {
                         // TODO: do we need to reverse the field order here?
-                        wasm_builder::local_set(code_block, (local.name + "_" + std::to_string(field_index)).c_str());
+                        wasm_builder::local_set(code_block, flattened_field_name(local.name, field_index).c_str());
                         field_index++;
                     }
                 }
@@ -446,7 +446,7 @@ void transform_store(const context& parse_context, const storage_loc& storage, w
                     for (const auto& field_definition : rec_type->fields)
                     {
                         // TODO: do we need to reverse the field order here?
-                        wasm_builder::global_set(code_block, (global.name + "_" + std::to_string(field_index)).c_str());
+                        wasm_builder::global_set(code_block, flattened_field_name(global.name, field_index).c_str());
                         field_index++;
                     }
                 }
@@ -589,6 +589,19 @@ void lir_based_emitter::emit(const lir::global_definition& global_def)
 {
     const auto& global_symbol = parse_context.symbol_at(global_def.symbol_ref);
     auto mutability = global_symbol.mutab ? access_type::mut : access_type::immut;
+
+    if (const auto* literal = std::get_if<lir::string_literal>(global_def.init_expression.get()))
+    {
+        // String fields occupy separate globals, each with its own initializer.
+        auto& ptr_global = cur_mod->create_global(flattened_field_name(global_symbol.name, 0).c_str(), wasm_type::i32, mutability);
+        auto ptr = parse_context.string_literals[literal->table_index].start_address;
+        wasm_builder::const_val(ptr_global.init_expression, wasm_type::i32, ptr);
+
+        auto& size_global = cur_mod->create_global(flattened_field_name(global_symbol.name, 1).c_str(), wasm_type::i32, mutability);
+        wasm_builder::const_val(size_global.init_expression, wasm_type::i32, literal->size);
+        return;
+    }
+
     auto global_type = lowering->lower_return_type(parse_context.resolved_type(global_symbol.symbol_type));
     auto& new_global = cur_mod->create_global(global_symbol.name.c_str(), global_type, mutability);
 
@@ -680,13 +693,13 @@ void lir_based_emitter::emit(const lir::store_string_statement& store)
 
     if (target_sym.kind == symbol_kind::global_var)
     {
-        wasm_builder::global_set(*cur_expr, (target_sym.name + "_1").c_str());
-        wasm_builder::global_set(*cur_expr, (target_sym.name + "_0").c_str());
+        wasm_builder::global_set(*cur_expr, flattened_field_name(target_sym.name, 1).c_str());
+        wasm_builder::global_set(*cur_expr, flattened_field_name(target_sym.name, 0).c_str());
     }
     else if (target_sym.kind == symbol_kind::local_var)
     {
-        wasm_builder::local_set(*cur_expr, (target_sym.name + "_1").c_str());
-        wasm_builder::local_set(*cur_expr, (target_sym.name + "_0").c_str());
+        wasm_builder::local_set(*cur_expr, flattened_field_name(target_sym.name, 1).c_str());
+        wasm_builder::local_set(*cur_expr, flattened_field_name(target_sym.name, 0).c_str());
     }
 }
 
@@ -764,9 +777,11 @@ void lir_based_emitter::emit(const lir::binary_expression& root)
             wasm_builder::mod(*cur_expr, operand_type);
             break;
         case lir::binary_op_t::AndOp:
+        case lir::binary_op_t::AndOpArith:
             wasm_builder::and_instr(*cur_expr, operand_type);
             break;
         case lir::binary_op_t::OrOp:
+        case lir::binary_op_t::OrOpArith:
             wasm_builder::or_instr(*cur_expr, operand_type);
             break;
         case lir::binary_op_t::Shl:
@@ -963,12 +978,7 @@ void lir_based_emitter::emit(const lir::number& number)
 wasm_type lir_based_emitter::value_type_of(type_id type) const
 {
     type_id resolved = parse_context.resolved_type(type);
-    if (!parse_context.is_resolved(resolved))
-    {
-        // Unsuffixed literals without any typed counterpart (e.g. '5 + 3')
-        // aren't resolved by the type inference; they default to i32.
-        return wasm_type::i32;
-    }
+    CAPY_ASSERT(parse_context.is_resolved(resolved), "Emitter expects a resolved type");
     return lowering->lower_return_type(resolved);
 }
 

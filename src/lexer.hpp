@@ -1,5 +1,6 @@
 #pragma once
 #include "diagnostics.hpp"
+#include <cstddef>
 #include <cstdint>
 #include <istream>
 #include <optional>
@@ -56,6 +57,7 @@ struct token_symbol : public located_token
         // what they represent in the language
         sym_arrow,
         sym_at,
+        sym_bar,
         sym_barbar,
         sym_colon,
         sym_comma,
@@ -63,6 +65,7 @@ struct token_symbol : public located_token
         sym_dquote,
         sym_eqeq,
         sym_equal,
+        sym_et,
         sym_etet,
         sym_gt,
         sym_gte,
@@ -106,6 +109,8 @@ enum operator_type
     op_greaterthan,
     op_greaterthan_equal,
 
+    op_and_arith,
+    op_or_arith,
     op_and,
     op_or,
     op_shl,
@@ -114,7 +119,7 @@ enum operator_type
     op_conversion,
 };
 
-const int PRECEDENCE_UNARY_MINUS = 7;
+const int PRECEDENCE_UNARY_MINUS = 9;
 
 int get_precedence(operator_type op_type);
 operator_type op_from_symbol(const token_symbol& symbol);
@@ -199,7 +204,9 @@ private:
     source_position look_ahead_position;
     source_position current_position;
 
-    int peek_ahead();
+    /// @brief Return a character from the input without consuming it
+    /// @param offset 0 for the next character to be read, 1 for the one after it, ...
+    int peek_char(std::size_t offset = 0);
     int get_char();
 
     void skip_whitespace();

@@ -2,7 +2,9 @@ lexer grammar CapylangLexerGrammar;
 
 ARROW : '->' ;
 AT : '@' ;
+BAR: '|';
 BARBAR : '||' ;
+AMP: '&';
 AMPAMP : '&&' ;
 COLON : ':' ;
 DCOLON : '::' ;

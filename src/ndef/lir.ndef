@@ -91,6 +91,7 @@ enum BinaryOp
     Multiply | Division | Modulus | Plus | Minus
     | Equals | NotEquals | LessThan | LessThanEqual | GreaterThan | GreaterThanEqual
     | AndOp | OrOp | Shl | Shr
+    | AndOpArith | OrOpArith
 end
 
 node BinaryExpression
