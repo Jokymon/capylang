@@ -18,3 +18,4 @@ core compiler pipeline:
 - [Roadmap](roadmap.md) collects open compiler work that is relevant for future
   implementation and documentation.
 - [Journey](journey.md) describes some of the bigger milestones and roadblocks encountered along the way
+- [Capy Playground](playground.md) lets you write, compile, and run Capylang directly in the browser.

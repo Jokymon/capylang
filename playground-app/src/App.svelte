@@ -36,6 +36,7 @@
   let shareBusy = $state(false);
   let shareLabel = $state("Share");
   let runShortcut = $state("Ctrl+Enter");
+  const docsUrl = import.meta.env.VITE_DOCS_URL || "../";
 
   onMount(() => {
     const platform =
@@ -232,6 +233,9 @@
         </button>
       {/if}
     </div>
+    <a class="docs-link" href={docsUrl} title="Open Capylang documentation">
+      Docs
+    </a>
   </header>
 
   <Workspace
@@ -277,6 +281,22 @@
     font-size: 1rem;
     font-weight: 700;
     letter-spacing: 0.02em;
+  }
+
+  .docs-link {
+    flex-shrink: 0;
+    font-size: 0.85rem;
+    padding: 0.2rem 0.55rem;
+    border: 1px solid #d4d4d8;
+    border-radius: 4px;
+    background: #f4f4f5;
+    color: #27272a;
+    text-decoration: none;
+  }
+
+  .docs-link:hover {
+    background: #e4e4e7;
+    border-color: #a1a1aa;
   }
 
   .actions {
