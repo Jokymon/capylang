@@ -35,14 +35,43 @@
   let examplesOpen = $state(false);
   let shareBusy = $state(false);
   let shareLabel = $state("Share");
+  let runShortcut = $state("Ctrl+Enter");
 
   onMount(() => {
+    const platform =
+      (navigator as Navigator & { userAgentData?: { platform?: string } })
+        .userAgentData?.platform ??
+      navigator.platform ??
+      "";
+    if (/mac|iphone|ipad|ipod/i.test(platform)) {
+      runShortcut = "⌘Enter";
+    }
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (
+        event.key === "Enter" &&
+        (event.ctrlKey || event.metaKey) &&
+        !event.altKey &&
+        !event.shiftKey
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        void onRun();
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown, true);
+
     void (async () => {
       const shared = await decodeShareHash(window.location.hash);
       if (shared != null) {
         source = shared;
       }
     })();
+
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
   });
 
   function applyOutput(next: OutputSnapshot) {
@@ -168,8 +197,16 @@
   <header>
     <div class="brand">Capy-Playground</div>
     <div class="actions">
-      <button type="button" class="run" onclick={onRun} disabled={busy}>
-        {busyLabel}
+      <button
+        type="button"
+        class="run"
+        onclick={onRun}
+        disabled={busy}
+        title={`Run (${runShortcut})`}
+        aria-keyshortcuts="Control+Enter Meta+Enter"
+      >
+        <span class="run-label">{busyLabel}</span>
+        <span class="run-sizer" aria-hidden="true">Compiling...</span>
       </button>
       <button type="button" class="stop" onclick={onStop} disabled={!busy}>
         Stop
@@ -271,6 +308,19 @@
 
   button.run {
     font-weight: 600;
+    display: inline-grid;
+    place-items: center;
+  }
+
+  .run-label,
+  .run-sizer {
+    grid-area: 1 / 1;
+    white-space: nowrap;
+  }
+
+  .run-sizer {
+    visibility: hidden;
+    pointer-events: none;
   }
 
   button.stop,
