@@ -84,15 +84,15 @@
   button {
     font: inherit;
     padding: 0.35rem 0.85rem;
-    border: 1px solid #888;
+    border: 1px solid var(--border-strong);
     border-radius: 4px;
-    background: #fff;
-    color: #222;
+    background: var(--btn-bg);
+    color: var(--btn-text);
     cursor: pointer;
   }
 
   button:hover:not(:disabled) {
-    background: #eee;
+    background: var(--btn-hover);
   }
 
   button:disabled {
@@ -118,10 +118,10 @@
     z-index: 20;
     min-width: 12.5rem;
     padding: 0.25rem;
-    border: 1px solid #d4d4d8;
+    border: 1px solid var(--border);
     border-radius: 6px;
-    background: #fff;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+    background: var(--surface);
+    box-shadow: var(--menu-shadow);
     display: flex;
     flex-direction: column;
     gap: 0.125rem;
@@ -134,15 +134,15 @@
     border: none;
     border-radius: 4px;
     background: transparent;
-    color: #1a1a1a;
+    color: var(--text);
   }
 
   button.example-item:hover:not(:disabled) {
-    background: #f4f4f5;
+    background: var(--surface-subtle);
   }
 
   button.example-item.active {
-    background: #e4e4e7;
+    background: var(--surface-active);
     font-weight: 600;
   }
 </style>

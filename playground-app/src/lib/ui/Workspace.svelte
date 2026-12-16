@@ -10,18 +10,22 @@
   let {
     source = $bindable(""),
     outputOpen = true,
+    dark = false,
     status = "",
     stdout = "",
     compiler = "",
     runtime = "",
+    onOpen,
     onClose,
   }: {
     source: string;
     outputOpen?: boolean;
+    dark?: boolean;
     status?: string;
     stdout?: string;
     compiler?: string;
     runtime?: string;
+    onOpen: () => void;
     onClose: () => void;
   } = $props();
 
@@ -83,13 +87,14 @@
 <div
   class="workspace"
   class:output-open={outputOpen}
-  class:side-by-side={sideBySide && outputOpen}
+  class:output-collapsed={!outputOpen}
+  class:side-by-side={sideBySide}
   class:resizing
   bind:this={workspaceEl}
   style="--output-pct: {outputSharePercent}%"
 >
   <section class="editor-pane" aria-label="Editor">
-    <Editor bind:value={source} />
+    <Editor bind:value={source} {dark} />
   </section>
 
   {#if outputOpen}
@@ -112,6 +117,38 @@
         {onClose}
       />
     </section>
+  {:else}
+    <button
+      type="button"
+      class="reopen-output"
+      onclick={onOpen}
+      title="Show output"
+      aria-label="Show output"
+    >
+      {#if sideBySide}
+        <svg class="arrow" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <path
+            d="M10.5 3.5L6 8l4.5 4.5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      {:else}
+        <svg class="arrow" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <path
+            d="M3.5 10.5L8 6l4.5 4.5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      {/if}
+    </button>
   {/if}
 </div>
 
@@ -133,6 +170,40 @@
     grid-template-rows: 1fr;
   }
 
+  .workspace.output-collapsed {
+    grid-template-rows: 1fr 28px;
+  }
+
+  .workspace.output-collapsed.side-by-side {
+    grid-template-columns: 1fr 28px;
+    grid-template-rows: 1fr;
+  }
+
+  .reopen-output {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: none;
+    border-top: 1px solid var(--border);
+    background: var(--console-header);
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease;
+  }
+
+  .workspace.side-by-side .reopen-output {
+    align-items: flex-start;
+    padding-top: 0.65rem;
+    border-top: none;
+    border-left: 1px solid var(--border);
+  }
+
+  .reopen-output:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+
   .workspace.resizing {
     user-select: none;
     cursor: inherit;
@@ -146,7 +217,7 @@
 
   .resize-handle {
     touch-action: none;
-    background: #d4d4d8;
+    background: var(--resizer-bg);
     transition: background 0.12s ease;
   }
 
@@ -160,7 +231,7 @@
 
   .resize-handle:hover,
   .workspace.resizing .resize-handle {
-    background: #a1a1aa;
+    background: var(--resizer-hover);
   }
 
   .output-pane {

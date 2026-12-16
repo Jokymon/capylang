@@ -33,12 +33,43 @@
   let phase = $state<SessionPhase>("idle");
   let outputOpen = $state(true);
   let examplesOpen = $state(false);
+  type Theme = "light" | "dark";
+  const THEME_STORAGE_KEY = "capy-playground-theme";
+
+  function getInitialTheme(): Theme {
+    if (typeof window === "undefined") return "light";
+    try {
+      const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+      if (saved === "light" || saved === "dark") return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return window.matchMedia?.("(prefers-color-scheme: dark)").matches
+      ? "dark"
+      : "light";
+  }
+
   let shareBusy = $state(false);
   let shareLabel = $state("Share");
   let runShortcut = $state("Ctrl+Enter");
+  let theme = $state<Theme>(getInitialTheme());
   const docsUrl = import.meta.env.VITE_DOCS_URL || "../";
 
   onMount(() => {
+    const darkMq = window.matchMedia?.("(prefers-color-scheme: dark)");
+    const onColorSchemeChange = (e: MediaQueryListEvent) => {
+      let hasSaved = false;
+      try {
+        const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+        hasSaved = saved === "light" || saved === "dark";
+      } catch {
+        // ignore
+      }
+      if (!hasSaved) {
+        theme = e.matches ? "dark" : "light";
+      }
+    };
+    darkMq?.addEventListener("change", onColorSchemeChange);
     const platform =
       (navigator as Navigator & { userAgentData?: { platform?: string } })
         .userAgentData?.platform ??
@@ -71,9 +102,23 @@
     })();
 
     return () => {
+      darkMq?.removeEventListener("change", onColorSchemeChange);
       window.removeEventListener("keydown", onKeyDown, true);
     };
   });
+
+  $effect(() => {
+    document.documentElement.dataset.theme = theme;
+  });
+
+  function toggleTheme() {
+    theme = theme === "dark" ? "light" : "dark";
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // ignore storage errors
+    }
+  }
 
   function applyOutput(next: OutputSnapshot) {
     stdoutLog = next.stdoutLog;
@@ -227,24 +272,32 @@
         activeId={activeExampleId}
         onSelect={selectExample}
       />
-      {#if !outputOpen}
-        <button type="button" class="show-output" onclick={() => (outputOpen = true)}>
-          Show Output
-        </button>
-      {/if}
     </div>
-    <a class="docs-link" href={docsUrl} title="Open Capylang documentation">
-      Docs
-    </a>
+    <div class="header-right">
+      <button
+        type="button"
+        class="theme-toggle"
+        onclick={toggleTheme}
+        aria-pressed={theme === "dark"}
+        title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+      >
+        {theme === "dark" ? "Light" : "Dark"}
+      </button>
+      <a class="docs-link" href={docsUrl} title="Open Capylang documentation">
+        Docs
+      </a>
+    </div>
   </header>
 
   <Workspace
     bind:source
     {outputOpen}
+    dark={theme === "dark"}
     status={statusText}
     stdout={stdoutLog}
     compiler={compilerLog}
     runtime={runtimeLog}
+    onOpen={() => (outputOpen = true)}
     onClose={() => (outputOpen = false)}
   />
 </main>
@@ -261,8 +314,8 @@
     display: flex;
     flex-direction: column;
     font-family: system-ui, sans-serif;
-    color: #1a1a1a;
-    background: #f4f4f5;
+    color: var(--text);
+    background: var(--bg);
     overflow: hidden;
   }
 
@@ -273,8 +326,8 @@
     gap: 1rem;
     min-height: 2.75rem;
     padding: 0.4rem 0.85rem;
-    border-bottom: 1px solid #d4d4d8;
-    background: #fff;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
   }
 
   .brand {
@@ -283,20 +336,29 @@
     letter-spacing: 0.02em;
   }
 
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-shrink: 0;
+  }
+
+  .theme-toggle,
   .docs-link {
     flex-shrink: 0;
     font-size: 0.85rem;
     padding: 0.2rem 0.55rem;
-    border: 1px solid #d4d4d8;
+    border: 1px solid var(--border);
     border-radius: 4px;
-    background: #f4f4f5;
-    color: #27272a;
+    background: var(--surface-subtle);
+    color: var(--text);
     text-decoration: none;
   }
 
+  .theme-toggle:hover:not(:disabled),
   .docs-link:hover {
-    background: #e4e4e7;
-    border-color: #a1a1aa;
+    background: var(--surface-hover);
+    border-color: var(--border-hover);
   }
 
   .actions {
@@ -310,15 +372,15 @@
   button {
     font: inherit;
     padding: 0.35rem 0.85rem;
-    border: 1px solid #333;
+    border: 1px solid var(--btn-primary-border);
     border-radius: 4px;
-    background: #222;
-    color: #fff;
+    background: var(--btn-primary-bg);
+    color: var(--btn-primary-text);
     cursor: pointer;
   }
 
   button:hover:not(:disabled) {
-    background: #444;
+    background: var(--btn-primary-hover);
   }
 
   button:disabled {
@@ -344,20 +406,14 @@
   }
 
   button.stop,
-  button.share,
-  button.show-output {
-    background: #fff;
-    color: #222;
-    border-color: #888;
+  button.share {
+    background: var(--btn-bg);
+    color: var(--btn-text);
+    border-color: var(--border-strong);
   }
 
   button.stop:hover:not(:disabled),
-  button.share:hover:not(:disabled),
-  button.show-output:hover:not(:disabled) {
-    background: #eee;
-  }
-
-  .show-output {
-    margin-left: auto;
+  button.share:hover:not(:disabled) {
+    background: var(--btn-hover);
   }
 </style>

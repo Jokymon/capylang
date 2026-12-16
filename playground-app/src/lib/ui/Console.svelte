@@ -67,8 +67,8 @@
     flex-direction: column;
     height: 100%;
     min-height: 0;
-    background: #e4e4e7;
-    color: #18181b;
+    background: var(--console-bg);
+    color: var(--text-strong);
   }
 
   .console-header {
@@ -77,8 +77,8 @@
     align-items: center;
     gap: 0.75rem;
     padding: 0.4rem 0.75rem;
-    border-bottom: 1px solid #d4d4d8;
-    background: #d4d4d8;
+    border-bottom: 1px solid var(--border);
+    background: var(--console-header);
   }
 
   h2 {
@@ -88,23 +88,23 @@
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: #52525b;
+    color: var(--text-muted);
   }
 
   .close {
     font: inherit;
     font-size: 0.75rem;
     padding: 0.2rem 0.55rem;
-    border: 1px solid #a1a1aa;
+    border: 1px solid var(--console-close-border);
     border-radius: 3px;
-    background: #f4f4f5;
-    color: #3f3f46;
+    background: var(--console-close-bg);
+    color: var(--console-close-text);
     cursor: pointer;
   }
 
   .close:hover {
-    background: #fff;
-    border-color: #71717a;
+    background: var(--console-close-hover);
+    border-color: var(--console-close-hover-border);
   }
 
   .console-body {
@@ -116,7 +116,7 @@
 
   .hint {
     margin: 0;
-    color: #71717a;
+    color: var(--text-hint);
     font-size: 0.9rem;
   }
 
@@ -134,7 +134,7 @@
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: #71717a;
+    color: var(--text-hint);
   }
 
   pre {
@@ -143,7 +143,7 @@
     overflow: visible;
     background: transparent;
     border: none;
-    color: #18181b;
+    color: var(--text-strong);
     font-size: 13px;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     white-space: pre-wrap;
