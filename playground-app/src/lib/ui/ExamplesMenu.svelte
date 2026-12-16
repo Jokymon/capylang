@@ -14,9 +14,20 @@
   } = $props();
 
   let menuEl: HTMLDivElement | undefined = $state();
+  let buttonEl: HTMLButtonElement | undefined = $state();
+  let menuTop = $state(0);
+  let menuLeft = $state(0);
+
+  function updatePosition() {
+    if (!buttonEl) return;
+    const rect = buttonEl.getBoundingClientRect();
+    menuTop = rect.bottom + 4;
+    menuLeft = Math.max(8, Math.min(rect.left, window.innerWidth - 210));
+  }
 
   $effect(() => {
     if (!open) return;
+    updatePosition();
     function onPointerDown(event: PointerEvent) {
       if (menuEl && !menuEl.contains(event.target as Node)) {
         open = false;
@@ -29,9 +40,13 @@
     }
     window.addEventListener("pointerdown", onPointerDown);
     window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
     return () => {
       window.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
     };
   });
 
@@ -51,6 +66,7 @@
   <button
     type="button"
     class="examples-btn"
+    bind:this={buttonEl}
     aria-haspopup="menu"
     aria-expanded={open}
     onclick={toggle}
@@ -59,7 +75,12 @@
     Examples <span class="caret" aria-hidden="true">▾</span>
   </button>
   {#if open}
-    <div class="example-dropdown" role="menu" aria-label="Examples">
+    <div
+      class="example-dropdown"
+      role="menu"
+      aria-label="Examples"
+      style="top: {menuTop}px; left: {menuLeft}px;"
+    >
       {#each PLAYGROUND_EXAMPLES as example (example.id)}
         <button
           type="button"
@@ -112,10 +133,8 @@
   }
 
   .example-dropdown {
-    position: absolute;
-    top: calc(100% + 4px);
-    left: 0;
-    z-index: 20;
+    position: fixed;
+    z-index: 50;
     min-width: 12.5rem;
     padding: 0.25rem;
     border: 1px solid var(--border);

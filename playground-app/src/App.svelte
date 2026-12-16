@@ -323,17 +323,27 @@
     flex: 0 0 auto;
     display: flex;
     align-items: center;
-    gap: 1rem;
+    gap: 0.75rem;
     min-height: 2.75rem;
     padding: 0.4rem 0.85rem;
     border-bottom: 1px solid var(--border);
     background: var(--surface);
+    overflow-x: auto;
+    scrollbar-width: thin;
   }
 
   .brand {
     font-size: 1rem;
     font-weight: 700;
     letter-spacing: 0.02em;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  @media (max-width: 640px) {
+    .brand {
+      display: none;
+    }
   }
 
   .header-right {
@@ -365,8 +375,7 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    min-width: 0;
-    flex: 1;
+    flex: 1 0 auto;
   }
 
   button {
@@ -377,6 +386,8 @@
     background: var(--btn-primary-bg);
     color: var(--btn-primary-text);
     cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   button:hover:not(:disabled) {
