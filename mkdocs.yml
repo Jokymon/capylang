@@ -22,6 +22,7 @@ nav:
       - Design Decisions: design-decisions.md
       - Test strategy: decisions/0001-test-strategy.md
     - Checklists: checklists.md
+  - Roadmap: roadmap.md
   - Philosophy:
     - Charta: charta.md
     - Journey: journey.md
@@ -29,6 +30,7 @@ nav:
     - Roadmap: roadmap.md
     - Roadmap selfhosting: roadmap-selfhosting.md
     - Open issues: https://github.com/Jokymon/capylang/issues
+  - Playground: playground.md
 
 exclude_docs: |
   lir_examples.md
