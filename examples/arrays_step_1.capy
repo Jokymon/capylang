@@ -1,0 +1,71 @@
+include "/lib/io.capy"
+
+// Schritt 1: feste Array-Längen, Elemente auf dem Heap.
+fn sum3(values: *[3]u32) -> u32 {
+    let mut total = 0u32;
+    let mut i = 0u32;
+    while i < len(values) {
+        total = total + values[i]; // Zur Laufzeit Index prüfen
+        i = i + 1u32;
+    }
+    total
+}
+
+@export
+fn _start() {
+    // Erstellen mit explizitem oder hergeleitetem Typ.
+    let numbers: *[3]u32 = allocate [10u32, 20u32, 30u32];
+    let inferred = allocate [1u32, 2u32, 3u32]; // Typ: *[3]u32.
+
+    // Lesen mit festem und variablem Index.
+    let first = numbers[0u32]; // 10.
+    print_u32(first);
+    print("\n");
+    let i = 1u32;
+    let value = numbers[i];   // 20, mit Laufzeitprüfung.
+    print_u32(value);
+    print("\n");
+
+    // Funktionsübergabe und Schleife: Länge 3 steht im Parametertyp.
+    print_u32(sum3(numbers)); // 60.
+    print("\n");
+
+    // Andere Elementtypen funktionieren gleich.
+    let bytes = allocate [0u8, 255u8];
+    let big = allocate [4294967296u64, 18446744073709551615u64];
+    let byte = bytes[1u32]; // 255, Element belegt ein Byte.
+    let large = big[0u32];  // 4294967296, Element belegt acht Bytes.
+
+    // Zuweisung kopiert den Pointer: alias zeigt auf dieselben Elemente.
+    let alias = numbers;
+
+    // Schreiben mit Indexprüfung und über einen gemeinsamen Pointer.
+    numbers[i] = 99u32;
+    alias[0u32] = 77u32; // Verändert auch numbers[0u32].
+    print_u32(numbers[i]); // 99.
+    print("\n");
+    print_u32(numbers[0u32]); // 77.
+    print("\n");
+    // numbers ──┐
+    //           ├──→ [77, 99, 30]
+    // alias ────┘
+
+    // Read the fixed array length.
+    let count = len(numbers); // 3u32.
+    print_u32(count);
+    print("\n");
+
+
+    // COMPILEFEHLER
+    // let wrong_length: *[3]u32 = allocate [1u32, 2u32];
+    // let mixed = allocate [1u32, 2u8, 3u32];
+    // let empty = allocate [];
+    // let wrong_index_type = numbers[1u64]; // Index muss u32 sein.
+    // let invalid = numbers[3u32];         // Gültig sind 0, 1 und 2.
+    // let small = allocate [1u32, 2u32];
+    // let wrong_argument = sum3(small);    // Funktion erwartet Länge 3.
+
+    // LAUFZEITFEHLER: kompiliert, endet beim Ausführen mit einem Trap.
+    // let invalid_index = 3u32;
+    // print_u32(numbers[invalid_index]);
+}

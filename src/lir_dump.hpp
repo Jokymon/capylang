@@ -66,6 +66,12 @@ namespace lir
     void dump(std::ostream& out, Context& ctx, const allocate_record_expression& value, int indent = 0);
 
     template <class Context>
+    void dump(std::ostream& out, Context& ctx, const array_initialisation& value, int indent = 0);
+
+    template <class Context>
+    void dump(std::ostream& out, Context& ctx, const array_index& value, int indent = 0);
+
+    template <class Context>
     void dump(std::ostream& out, Context& ctx, const field_initialisation& value, int indent = 0);
 
     template <class Context>
@@ -103,6 +109,9 @@ namespace lir
 
     template <class Context>
     void dump(std::ostream& out, Context& ctx, const store_statement& value, int indent = 0);
+
+    template <class Context>
+    void dump(std::ostream& out, Context& ctx, const store_array_statement& value, int indent = 0);
 
     template <class Context>
     void dump(std::ostream& out, Context& ctx, const while_statement& value, int indent = 0);

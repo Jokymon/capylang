@@ -91,6 +91,12 @@ template <class Context>
 void dump(std::ostream& out, Context& ctx, const field_deref& value, int indent = 0);
 
 template <class Context>
+void dump(std::ostream& out, Context& ctx, const array_initialisation& value, int indent = 0);
+
+template <class Context>
+void dump(std::ostream& out, Context& ctx, const array_index& value, int indent = 0);
+
+template <class Context>
 void dump(std::ostream& out, Context& ctx, const function_head& value, int indent = 0);
 
 template <class Context>
