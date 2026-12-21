@@ -108,7 +108,8 @@ atom
     | LPAREN expression RPAREN
     | block_expression
     | record_initialisation
-    | IDENTIFIER ( DOT IDENTIFIER )*
+    | array_initialisation
+    | IDENTIFIER ( LSQUARE expression RSQUARE | ( DOT IDENTIFIER )+ )?
     | BLOB_LITERAL
     | STRING_LITERAL
     | CHAR_LITERAL
@@ -162,8 +163,13 @@ record_initialisation
       RCURLY
     ;
 
+array_initialisation
+    : KW_ALLOCATE LSQUARE expression ( COMMA expression )* COMMA? RSQUARE
+    ;
+
 type_reference
-    : STAR? IDENTIFIER
+    : STAR ( LSQUARE number RSQUARE )? IDENTIFIER
+    | IDENTIFIER
     ;
 
 number

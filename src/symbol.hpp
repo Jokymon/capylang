@@ -79,6 +79,12 @@ struct pointer_type
     type_id to;
 };
 
+struct array_type
+{
+    type_id element_type;
+    std::uint32_t length;
+};
+
 struct record_type
 {
     struct indexed_field
@@ -107,7 +113,8 @@ using type_kind = std::variant<
     primitive_type,
     pointer_type,
     record_type,
-    function_type
+    function_type,
+    array_type
 >;
 
 inline void hash_combine(size_t& seed, size_t value)
@@ -139,6 +146,11 @@ struct type_kind_hash
                 else if constexpr (std::is_same_v<typ_x, pointer_type>)
                 {
                     hash_combine(seed, x.to);
+                }
+                else if constexpr (std::is_same_v<typ_x, array_type>)
+                {
+                    hash_combine(seed, x.element_type);
+                    hash_combine(seed, x.length);
                 }
                 else if constexpr (std::is_same_v<typ_x, record_type>)
                 {
@@ -184,6 +196,10 @@ struct type_kind_eq
                 else if constexpr (std::is_same_v<typ_x, pointer_type> && std::is_same_v<typ_y, pointer_type>)
                 {
                     return x.to == y.to;
+                }
+                else if constexpr (std::is_same_v<typ_x, array_type> && std::is_same_v<typ_y, array_type>)
+                {
+                    return x.element_type == y.element_type && x.length == y.length;
                 }
                 else if constexpr (std::is_same_v<typ_x, record_type> && std::is_same_v<typ_y, record_type>)
                 {
@@ -306,6 +322,7 @@ struct context
     bool is_primitive_type(type_id type_idx, primitive_type p_type) const;
     bool is_record_type(type_id type_idx) const;
     bool is_pointer_type(type_id type_idx) const;
+    bool is_array_type(type_id type_idx) const;
     bool is_type_var(type_id type_idx) const;
 
     bool is_resolved(type_id type_idx) const;

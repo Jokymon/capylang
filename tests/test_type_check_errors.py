@@ -20,6 +20,10 @@ import pytest
             "u64", "u32", id="pointer-dereference",
         ),
         pytest.param(
+            "", "let numbers: *[3]u32 = allocate [1u32, 2u32, 3u32]; numbers[1u32] = 10u64;",
+            "u32", "u64", id="array-element",
+        ),
+        pytest.param(
             "", "let mut p: *u32 = 512u32 as *u32; p = 512u32 as *u64;",
             "u32*", "u64*", id="pointer-value",
         ),

@@ -20,6 +20,8 @@ private:
     lir::expr_list generate_exprs(const ast::if_expression& node);
     lir::expr_list generate_exprs(const ast::record_definition& node);
     lir::expr_list generate_exprs(const ast::record_initialisation& node);
+    lir::expr_list generate_exprs(const ast::array_initialisation& node);
+    lir::expr_list generate_exprs(const ast::array_index& node);
     lir::expr_list generate_exprs(const ast::field_deref& node);
     lir::expr_list generate_exprs(const ast::function_call& node);
     lir::expr_list generate_exprs(const ast::cast_expression& node);

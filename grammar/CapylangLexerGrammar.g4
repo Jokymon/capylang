@@ -27,6 +27,8 @@ LPAREN : '(' ;
 RPAREN : ')' ;
 LCURLY : '{' ;
 RCURLY : '}' ;
+LSQUARE : '[' ;
+RSQUARE : ']' ;
 
 KW_ALLOCATE : 'allocate';
 KW_BREAK : 'break';

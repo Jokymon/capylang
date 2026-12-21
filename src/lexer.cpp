@@ -157,6 +157,10 @@ std::string token_symbol::to_string() const
             return "{";
         case sym_curly_close:
             return "}";
+        case sym_square_open:
+            return "[";
+        case sym_square_close:
+            return "]";
     }
 }
 
@@ -691,6 +695,18 @@ token lexer::parse_token()
     {
         get_char();
         return token_symbol{look_ahead_position, look_ahead_position, token_symbol::sym_curly_close};
+    }
+    else if (ch == '[')
+    {
+        auto start_position = look_ahead_position;
+        get_char();
+        return token_symbol{start_position, look_ahead_position, token_symbol::sym_square_open};
+    }
+    else if (ch == ']')
+    {
+        auto start_position = look_ahead_position;
+        get_char();
+        return token_symbol{start_position, look_ahead_position, token_symbol::sym_square_close};
     }
     else if (ch == '\'')
     {

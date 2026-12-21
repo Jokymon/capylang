@@ -327,6 +327,58 @@ void visitor::visit(field_deref& value) {
     leave(value);
 }
 
+void visitor::visit(array_initialisation& value) {
+    enter(value);
+    expr_list replacement_elements;
+    replacement_elements.reserve(value.elements.size());
+    for (auto& child : value.elements) {
+        if (!child) {
+            replacement_elements.push_back(nullptr);
+            continue;
+        }
+        visit(*child);
+        if (has_expr_replacements_) {
+            auto replacements_elements = take_expr_replacements();
+            for (auto& replacement : replacements_elements) {
+                replacement_elements.push_back(std::move(replacement));
+            }
+        } else {
+            replacement_elements.push_back(std::move(child));
+        }
+    }
+    value.elements = std::move(replacement_elements);
+    leave(value);
+}
+
+void visitor::visit(array_index& value) {
+    enter(value);
+    if (value.array) {
+        visit(*value.array);
+        if (has_expr_replacements_) {
+            auto replacements_array = take_expr_replacements();
+            assert(replacements_array.size() <= 1);
+            if (replacements_array.empty()) {
+                value.array = nullptr;
+            } else {
+                value.array = std::move(replacements_array.front());
+            }
+        }
+    }
+    if (value.index) {
+        visit(*value.index);
+        if (has_expr_replacements_) {
+            auto replacements_index = take_expr_replacements();
+            assert(replacements_index.size() <= 1);
+            if (replacements_index.empty()) {
+                value.index = nullptr;
+            } else {
+                value.index = std::move(replacements_index.front());
+            }
+        }
+    }
+    leave(value);
+}
+
 void visitor::visit(import_definition& value) {
     enter(value);
     leave(value);
@@ -485,6 +537,14 @@ void visitor::leave(record_initialisation&) {}
 void visitor::enter(field_deref&) {}
 
 void visitor::leave(field_deref&) {}
+
+void visitor::enter(array_initialisation&) {}
+
+void visitor::leave(array_initialisation&) {}
+
+void visitor::enter(array_index&) {}
+
+void visitor::leave(array_index&) {}
 
 void visitor::enter(import_definition&) {}
 
