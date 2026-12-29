@@ -21,6 +21,8 @@ enum class wasm_type
 
     f32,
     f64,
+
+    extern_ref,
 };
 
 enum class wasm_extern_index

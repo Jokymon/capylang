@@ -1,0 +1,16 @@
+<script>
+    // Define double() function inside obj
+const obj = {
+  double(num) {
+    return num * 2;
+  },
+};
+
+// Compile and instantiate Wasm module, importing console and obj namespaces
+// Call exported logDouble() function, passing it the number 8
+WebAssembly.instantiateStreaming(fetch("js_externref.wasm"), {
+  console,
+  obj,
+}).then((result) => result.instance.exports.logDouble(8));
+
+</script>

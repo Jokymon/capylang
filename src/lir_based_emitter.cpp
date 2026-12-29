@@ -40,6 +40,8 @@ size_t lir_type_size(const context& ctx, type_id idx)
                             case primitive_type::U64:
                             case primitive_type::S64:
                                 return 8;
+                            case primitive_type::ExternRef:
+                                CAPY_FAIL("ExternRef doesn't have a bytesize");
                         }
                         CAPY_FAIL("Unknown primitive type in lir_type_size");
                         return 0;

@@ -65,6 +65,10 @@ std::optional<type_id> type_from_id(context& ctx, const std::string& id)
     {
         return ctx.intern_primitive(primitive_type::Boolean);
     }
+    else if (id == "externref")
+    {
+        return ctx.intern_primitive(primitive_type::ExternRef);
+    }
 
     return std::nullopt;
 }

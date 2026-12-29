@@ -24,6 +24,8 @@ std::string repr_wasm_type(wasm_type typ)
             return "f32";
         case wasm_type::f64:
             return "f64";
+        case wasm_type::extern_ref:
+            return "externref";
         default:
             CAPY_FAIL("Unexpected wasm_type in repr_wasm_type");
             return "";
@@ -52,6 +54,7 @@ std::string sign_wasm_type(wasm_type typ)
     switch (typ)
     {
         case wasm_type::none:
+        case wasm_type::extern_ref:     // TODO: this shouldn't ever be needed actually
             return "";
         case wasm_type::i8:
         case wasm_type::i16:
@@ -73,6 +76,7 @@ std::string size_wasm_type(wasm_type typ)
     switch (typ)
     {
         case wasm_type::none:
+        case wasm_type::extern_ref:     // TODO: this shouldn't ever be needed actually
         case wasm_type::u32:
         case wasm_type::i32:
         case wasm_type::f32:

@@ -28,7 +28,8 @@ enum class primitive_type
     S8,
     S16,
     S32,
-    S64
+    S64,
+    ExternRef
 };
 
 template <typename Tag>

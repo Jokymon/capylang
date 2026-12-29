@@ -1,0 +1,9 @@
+import obj::double(d: externref) -> s32 as double;
+import console::log(log: s32) as log;
+
+
+@export
+fn logDouble(num: externref) {
+    let val = double(num);
+    log(val);
+}

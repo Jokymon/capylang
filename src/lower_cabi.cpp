@@ -70,6 +70,9 @@ void lower_cabi::lower_function_argument(const type_kind& ty, const std::string&
                     case primitive_type::Boolean:
                         args.push_back({basename, wasm_type::i32});
                         break;
+                    case primitive_type::ExternRef:
+                        args.push_back({basename, wasm_type::extern_ref});
+                        break;
                     default:
                         CAPY_FAIL("Unknown primitive type in function argument lowering");
                         break;
@@ -219,6 +222,8 @@ wasm_type lower_cabi::lower_return_type(type_id return_type)
                                 return wasm_type::u64;
                             case primitive_type::Boolean:
                                 return wasm_type::i32;
+                            case primitive_type::ExternRef:
+                                return wasm_type::extern_ref;
                             default:
                                 printf("Unknown primitive type in from_type_kind\n");
                                 return wasm_type::none;

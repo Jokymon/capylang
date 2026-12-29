@@ -50,6 +50,15 @@ const char LIMITS_I64_NM = '\x05';
 const char MUTABILITY_IMMUT = '\x00';
 const char MUTABILITY_MUT = '\x01';
 
+const char REFTYPE_REF_NULL = '\x63';
+const char REFTYPE_REF = '\x64';
+
+const char ABSHEAPTYPE_EXTERN = '\x6f';
+const char NUMTYPE_F64 = '\x7c';
+const char NUMTYPE_F32 = '\x7d';
+const char NUMTYPE_I64 = '\x7e';
+const char NUMTYPE_I32 = '\x7f';
+
 void encode_leb128(std::ostream& out, uint64_t value)
 {
     do
@@ -112,14 +121,16 @@ char encode_wasm_type(wasm_type type)
         case wasm_type::u16:
         case wasm_type::i32:
         case wasm_type::u32:
-            return '\x7F';
+            return NUMTYPE_I32;
         case wasm_type::i64:
         case wasm_type::u64:
-            return '\x7E';
+            return NUMTYPE_I64;
         case wasm_type::f32:
-            return '\x7D';
+            return NUMTYPE_F32;
         case wasm_type::f64:
-            return '\x7C';
+            return NUMTYPE_F64;
+        case wasm_type::extern_ref:
+            return ABSHEAPTYPE_EXTERN;
         default:
             CAPY_FAIL("Trying to encode an unknown WASM type");
     }
@@ -167,6 +178,7 @@ bool is_wasm_type_signed(wasm_type typ)
     switch (typ)
     {
         case wasm_type::none:
+        case wasm_type::extern_ref:
             return false;
         case wasm_type::i8:
         case wasm_type::i16:
@@ -195,6 +207,9 @@ wasm_size_e wasm_type_size(wasm_type typ)
 {
     switch (typ)
     {
+        case wasm_type::extern_ref:
+            CAPY_FAIL("ExternRef has no size");
+            return wasm_size_e::Size32;
         case wasm_type::none:
         case wasm_type::u32:
         case wasm_type::i32:
