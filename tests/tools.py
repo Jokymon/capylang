@@ -1,11 +1,13 @@
-import pathlib
+import gc
+import inspect
 import os
+import pathlib
 import re
 import subprocess
 import tempfile
-import inspect
-import gc
 import types
+
+PROJECT_ROOT = (pathlib.Path(__file__).parent / "..").resolve()
 
 
 _compile_func = None
@@ -14,6 +16,57 @@ _compile_func = None
 def set_compile_func(compile_func):
     global _compile_func
     _compile_func = compile_func
+
+
+def run_compile_wat(source_path, wat_path, wasm_path, cli_options=[]) -> tuple[int, str]:
+    res = subprocess.run(
+        [
+            "wasmtime",
+            "run",
+            "--dir",
+            source_path.parent.as_posix(),
+            "--dir",
+            f"{PROJECT_ROOT / 'lib'}::/lib",
+            "./build/capylang.wasm",
+            "-i",
+            source_path.as_posix(),
+            "-o",
+            wat_path.as_posix(),
+        ] + cli_options,
+        capture_output=True,
+        check=False
+    )
+    if res.returncode != 0:
+        return res.returncode, res.stderr.decode()
+    res = subprocess.run(
+        ["wasm-tools", "parse", wat_path.as_posix(), "-o", wasm_path.as_posix()],
+        capture_output=True,
+        check=False
+    )
+    return res.returncode, res.stderr.decode()
+
+
+def run_compile_wasm(source_path, _wat_path, wasm_path, cli_options=[]) -> tuple[int, str]:
+    res = subprocess.run(
+        [
+            "wasmtime",
+            "run",
+            "--dir",
+            source_path.parent.as_posix(),
+            "--dir",
+            f"{PROJECT_ROOT / 'lib'}::/lib",
+            "./build/capylang.wasm",
+            "-i",
+            source_path.as_posix(),
+            "-o",
+            wasm_path.as_posix(),
+        ] + cli_options,
+        capture_output=True,
+        check=False
+    )
+    if res.returncode != 0:
+        return res.returncode, res.stderr.decode()
+    return res.returncode, res.stderr.decode()
 
 
 def run_compile_error(source_path, wat_path, timeout=None) -> tuple[int, str]:
@@ -31,6 +84,7 @@ def run_compile_error(source_path, wat_path, timeout=None) -> tuple[int, str]:
         ],
         capture_output=True,
         timeout=timeout,
+        check=False
     )
     return res.returncode, res.stderr.decode()
 
@@ -39,6 +93,7 @@ def run_wasmfile(wasm_path) -> tuple[int, str]:
     res = subprocess.run(
         ["wasmtime", "run", wasm_path.as_posix()],
         capture_output=True,
+        check=False
     )
     return res.returncode, res.stdout.decode(encoding="utf-8").replace("\r\n", "\n")
 
@@ -140,21 +195,10 @@ def compile_to_lir(source_code) -> str:
             capture_output=True,
             text=True,
             timeout=30,
+            check=False
         )
         assert res.returncode == 0, "LIR generation failed:\n" + res.stderr
         return res.stdout
-
-
-def expression_to_full_program(code):
-    procedure_wrapper = """
-import wasi_snapshot_preview1::proc_exit(exit_code: u32) as proc_exit;
-
-@export
-fn _start() {{
-    {code}
-}}"""
-    full_code = procedure_wrapper.format(code=code)
-    return full_code
 
 
 def normalize_filename_from_output(stdxxx):
@@ -178,9 +222,9 @@ def get_doc_str():
     code = frame.f_code
     funcs = []
     for func in gc.get_referrers(code):
-        if isinstance(func, types.FunctionType):
-            if getattr(func, "__code__", None) is code:
-                if funcs:
-                    return None
-                funcs.append(func)
+        if isinstance(func, types.FunctionType) and \
+          getattr(func, "__code__", None) is code:
+            if funcs:
+                return None
+            funcs.append(func)
     return funcs[0].__doc__ if funcs else None

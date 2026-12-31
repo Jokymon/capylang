@@ -49,7 +49,6 @@ fn _start() {
     4u32 = 4u32+2u32;
     proc_exit(4u32)
 }"""
-    tools.expression_to_full_program(tools.get_doc_str())
     exit_code, stderr = tools.compile_test_code(tools.get_doc_str())
 
     assert exit_code == 1
