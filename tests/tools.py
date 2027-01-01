@@ -98,6 +98,18 @@ def run_wasmfile(wasm_path) -> tuple[int, str]:
     return res.returncode, res.stdout.decode(encoding="utf-8").replace("\r\n", "\n")
 
 
+def run_wast_script(wast_path) -> tuple[int, str]:
+    res = subprocess.run(
+        ["wasmtime", "wast", wast_path.as_posix()],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    return res.returncode, res.stdout
+
+
 def run_test_code(source_code, options={}) -> tuple[int, str]:
     """Compiles the given source_code into a WASM module
     and run it in a WASM runtime. The returned values
@@ -133,6 +145,39 @@ def run_test_code(source_code, options={}) -> tuple[int, str]:
         os.remove(wasm_file_path)
 
     return exit_code, stdout
+
+
+def run_with_wast_script(
+    source_code, wast_script, wast_preamble="", options={},
+) -> tuple[int, str]:
+    """Run WAST assertions against the compiled module and return status and output."""
+    assert _compile_func is not None
+    cli_args = []
+    if "memory" in options:
+        cli_args += ["--memory", options["memory"]]
+    if "mem-min-blocks" in options:
+        cli_args += ["--mem-min-blocks", str(options["mem-min-blocks"])]
+    if "mem-max-blocks" in options:
+        cli_args += ["--mem-max-blocks", str(options["mem-max-blocks"])]
+
+    with tempfile.TemporaryDirectory() as directory:
+        source_path = pathlib.Path(directory) / "test.capy"
+        wat_path = source_path.with_suffix(".wat")
+        wasm_path = source_path.with_suffix(".wasm")
+        wast_path = source_path.with_suffix(".wast")
+        source_path.write_text(source_code, encoding="utf-8")
+
+        exit_code, stderr = _compile_func(source_path, wat_path, wasm_path, cli_args)
+        if exit_code != 0:
+            raise ValueError("Compilation unexpectedly failed:\n" + stderr)
+
+        # A WAST binary module embeds its bytes as hexadecimal string escapes.
+        wasm_bytes = "".join(f"\\{byte:02x}" for byte in wasm_path.read_bytes())
+        wast_path.write_text(
+            f'{wast_preamble}\n(module binary "{wasm_bytes}")\n{wast_script}\n',
+            encoding="utf-8",
+        )
+        return run_wast_script(wast_path)
 
 
 def compile_test_code(source_code, timeout=None) -> tuple[int, str]:
