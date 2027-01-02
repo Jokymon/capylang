@@ -57,10 +57,10 @@ jobs:
           wasi-version: "29"
 
       - name: Configure Capylang compiler
-        run: cmake -S . -B build -G Ninja --toolchain cmake/wasm-wasip-clang.cmake
+        run: cmake --preset release
 
       - name: Build capylang.wasm
-        run: cmake --build build --target capylang
+        run: cmake --build --preset release --target capylang
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -76,7 +76,7 @@ jobs:
       - name: Stage compiler wasm for Vite public/
         run: |
           mkdir -p playground-app/public
-          cp build/capylang.wasm playground-app/public/capylang.wasm
+          cp build/release/capylang.wasm playground-app/public/capylang.wasm
 
       - name: Build playground (GitHub Pages base)
         working-directory: playground-app

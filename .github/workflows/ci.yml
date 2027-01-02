@@ -36,18 +36,28 @@ jobs:
         with:
           wasi-version: "29"
 
-      - name: Configure
+      - name: Configure Debug
         shell: pwsh
-        run: cmake -S . -B build -G Ninja --toolchain cmake/wasm-wasip-clang.cmake
+        run: cmake --preset debug
 
       - name: Build compiler and unit tests
         shell: pwsh
-        run: cmake --build build
+        run: cmake --build --preset debug
+
+      - name: Configure Release
+        shell: pwsh
+        run: cmake --preset release
+
+      - name: Build Release compiler for native packaging
+        shell: pwsh
+        run: cmake --build --preset release --target capylang
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@1.90.0
 
       - name: Build native Capylang compiler
+        env:
+          CAPYLANG_COMPILER_WASM: ../build/release/capylang.wasm
         shell: pwsh
         run: cargo build --release --locked --manifest-path capylang-aot/Cargo.toml
 
@@ -72,7 +82,7 @@ jobs:
 
       - name: Run C++ unit tests
         shell: pwsh
-        run: wasmtime run build/capylang-unit-tests.wasm
+        run: ctest --preset debug -R "^capylang-unit-tests$"
 
       - name: Install Python dependencies
         shell: pwsh
@@ -156,16 +166,24 @@ jobs:
         with:
           wasi-version: "29"
 
-      - name: Configure
-        run: cmake -S . -B build -G Ninja --toolchain cmake/wasm-wasip-clang.cmake
+      - name: Configure Debug
+        run: cmake --preset debug
 
       - name: Build compiler and unit tests
-        run: cmake --build build
+        run: cmake --build --preset debug
+
+      - name: Configure Release
+        run: cmake --preset release
+
+      - name: Build Release compiler for native packaging
+        run: cmake --build --preset release --target capylang
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@1.90.0
 
       - name: Build native Capylang compiler
+        env:
+          CAPYLANG_COMPILER_WASM: ../build/release/capylang.wasm
         run: cargo build --release --locked --manifest-path capylang-aot/Cargo.toml
 
       - name: Smoke test native Capylang compiler
@@ -185,7 +203,7 @@ jobs:
           if-no-files-found: error
 
       - name: Run C++ unit tests
-        run: wasmtime run build/capylang-unit-tests.wasm
+        run: ctest --preset debug -R "^capylang-unit-tests$"
 
       - name: Install Python dependencies
         run: uv sync --frozen

@@ -25,72 +25,86 @@ by the WASM instruction set and environment.
 
 ## Building
 
-To compile any capylang source files, you first need to compile the C++-based
-Capylang compiler. Currently this relies on Clang-C++ and CMake. The compiler
-itself is run using the wasmtime runtime. So make sure, you have the following
-tools installed and available in the `PATH`:
+The Capylang compiler is a WebAssembly module that runs under Wasmtime.
+Both presets in `CMakePresets.json` use Ninja and the WASI toolchain in
+`cmake/wasm-wasip-clang.cmake` to build the compiler from C++.
 
- * CMake, >= 4.2.0
- * Wasmtime, >= 41.0.0
- * Wasm-tools, >= 1.244.0
- * Ninja, >= 1.13.0     (or alternatively Make or any other CMake backend)
+### Prerequisites
 
-Additionally CMake will use `cmake/wasm-wasip-clang.cmake` as configuration for
-the toolchain. Install the following additional tools and adjust the paths in
-`cmake/wasm-wasip-clang.cmake` according to your installation paths:
+Install these tools and make sure they are on your `PATH` before configuring
+the project so CMake can find Wasmtime for the tests.
 
- * Wasi-sysroot, >= 29.0
- * Wasi-SDK, >= 29.0
+ * CMake 4.2.0 or later
+ * Ninja 1.13.0 or later
+ * Wasmtime 41.0.0 or later
+ * wasm-tools 1.244.0 or later
 
-By default the toolchain file looks for these locations:
+Install the WASI sysroot and WASI SDK (both 29.0 or later). If your installation
+paths differ from the defaults below, set the corresponding environment
+variables before running CMake.
 
- * Windows: `C:/sw/wasi-sysroot-29.0` and `C:/sw/wasi-sdk-29.0-x86_64-windows/bin`
- * Linux: `/opt/wasi-sysroot-29.0` and `/opt/wasi-sdk-29.0/bin`
+| Environment variable | Windows default | Linux default |
+| --- | --- | --- |
+| `CAPYLANG_WASI_SYSROOT` | `C:/sw/wasi-sysroot-29.0` | `/opt/wasi-sysroot-29.0` |
+| `CAPYLANG_WASI_SDK_BIN` | `C:/sw/wasi-sdk-29.0-x86_64-windows/bin` | `/opt/wasi-sdk-29.0/bin` |
 
-You can override both explicitly with environment variables:
+### Configuring and building
 
- * `CAPYLANG_WASI_SYSROOT`
- * `CAPYLANG_WASI_SDK_BIN`
-
-With all the tools installed run the following commands once to initialize the
-build directory:
+Run the following commands from the repository root to build the Debug
+compiler and run the tests.
 
 ```bash
-mkdir build
-cd build
-cmake -G"Ninja" --toolchain ../cmake/wasm-wasip-clang.cmake ..
+cmake --preset debug
+cmake --build --preset debug
+ctest --preset debug
 ```
 
-And finally build the CMake project from inside the `build/` directory:
+For an optimized Release build, run these commands from the same directory.
 
 ```bash
-cmake --build .
+cmake --preset release
+cmake --build --preset release
 ```
 
-Now the compiler is ready for use in `build/capylang.wasm` and can be run with
-any WASM runtime. Remember to give the Capylang compiler some access rights to
-the local filesystem to read source files and to generate WAT and WASM files.
-For example using wasmtime you would run the following command to compile the
-example source file:
+CMake creates `build/debug/capylang.wasm` and `build/release/capylang.wasm`
+in separate directories. After configuring a preset, repeat just its
+`cmake --build` command to rebuild after source changes.
 
-```bash
-wasmtime run --dir . build/capylang.wasm -i example.capy -o example.wasm
+In VS Code with CMake Tools, run **CMake: Select Configure Preset** and
+choose **Debug** or **Release**. Select the matching preset with
+**CMake: Select Build Preset**, then run **CMake: Build**.
+
+### Running the compiler
+
+Save this program as `hello.capy` in the repository root.
+
+```capy
+include "/lib/io.capy"
+
+@export
+fn _start() {
+    print("Hello, Capylang!\n");
+}
 ```
 
-The generated `example.wasm` is again a runnable WASI module that can be run
-with a WASI-capable WebAssembly runtime:
+Give Wasmtime access to the current directory for input and output, and
+map the library directory to `/lib` so the compiler can resolve the include.
+Then run the generated module.
 
 ```bash
-wasmtime run example.wasm
+wasmtime run --dir . --dir lib::/lib build/debug/capylang.wasm -i hello.capy -o hello.wasm
+wasmtime run hello.wasm
 ```
 
 ### Building a native AoT compiler executable
 
 The Rust project in `capylang-aot/` combines a Wasmtime WASI Preview 1 runtime
-with an ahead-of-time compiled image of `build/capylang.wasm`. After building
-the compiler module, build the self-contained native executable with:
+with an ahead-of-time compiled image of the compiler. After building the
+Release preset, set `CAPYLANG_COMPILER_WASM` to the module path relative to
+`capylang-aot/` and build the launcher from the repository root.
 
 ```bash
+export CAPYLANG_COMPILER_WASM=../build/release/capylang.wasm
 cargo build --release --manifest-path capylang-aot/Cargo.toml
 ```
 

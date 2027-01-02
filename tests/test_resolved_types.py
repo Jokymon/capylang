@@ -22,7 +22,7 @@ def test_unresolved_variable_is_reported_before_lir(tmp_path, declaration, mode)
     result = subprocess.run(
         [
             "wasmtime", "run", "--dir", f"{tmp_path}::/tests",
-            "./build/capylang.wasm", "-i", "/tests/unresolved.capy",
+            "./build/debug/capylang.wasm", "-i", "/tests/unresolved.capy",
         ] + options,
         capture_output=True,
         text=True,
