@@ -120,6 +120,35 @@ bool context::is_type_var(type_id type_idx) const
     return std::holds_alternative<type_var>(t);
 }
 
+context::externref_category context::is_externref(type_id type_idx) const
+{
+    auto primitive = primitive_type_of(type_idx);
+
+    if (primitive.has_value()) {
+        if (primitive.value() == primitive_type::ExternRef)
+        {
+            return externref_category::PureExternRef;
+        }
+        else
+        {
+            return externref_category::NoExternRef;
+        }
+    }
+    if (is_pointer_type(type_idx))
+    {
+        auto base_type = find_base_type(type_idx);
+        if (is_externref(base_type.value())!=externref_category::NoExternRef)
+        {
+            return externref_category::ImpureExternRef;
+        }
+        else
+        {
+            return externref_category::NoExternRef;
+        }
+    }
+    return externref_category::NoExternRef;
+}
+
 bool context::is_resolved(type_id type_idx) const
 {
     auto entry = types[to_index(type_idx)];
@@ -202,7 +231,7 @@ std::optional<type_id> context::record_behind(type_id record_or_pointer_type) co
     return record_or_pointer_type;
 }
 
-std::optional<type_id> context::find_base_type(type_id pointer_type_idx)
+std::optional<type_id> context::find_base_type(type_id pointer_type_idx) const
 {
     auto t = types[to_index(pointer_type_idx)];
     if (!std::holds_alternative<type_kind>(t))
@@ -261,6 +290,17 @@ std::optional<record_type::indexed_field> context::record_field_entry(type_id re
     }
 
     return std::nullopt;
+}
+
+std::optional<function_type> context::function_signature_type(type_id function_type_idx)
+{
+    auto t = types[to_index(function_type_idx)];
+    auto* f = get_type_from_node<function_type>(t);
+
+    if (f == nullptr)
+        return std::nullopt;
+
+    return *f;
 }
 
 std::optional<type_id> context::function_return_type(type_id function_type_idx)

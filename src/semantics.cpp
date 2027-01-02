@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <limits>
+#include <ranges>
 #include <unordered_set>
 
 namespace
@@ -531,6 +532,16 @@ void semantic_analyser::leave(ast::while_expression& n)
 
 void semantic_analyser::leave(ast::let_expression& n)
 {
+    const auto& symbol = parse_context.symbol_at(n.symbol_ref);
+    type_id var_type = parse_context.resolved_type(symbol.symbol_type);
+    if (parse_context.is_externref(var_type) == context::externref_category::ImpureExternRef)
+    {
+        append_error_at(
+            n.location.start,
+            "externref can only be used as plain type"
+        );
+    }
+
     if (!n.init_expression)
     {
         // There is no init expression to run any semantic analysis on, so we
@@ -548,8 +559,7 @@ void semantic_analyser::leave(ast::let_expression& n)
         return;
     }
 
-    const auto& symbol = parse_context.symbol_at(n.symbol_ref);
-    if (parse_context.resolved_type(symbol.symbol_type) != init_type)
+    if (var_type != init_type)
     {
         append_error_at(
             n.location.start,
@@ -567,6 +577,23 @@ void semantic_analyser::leave(ast::function_definition& n)
 {
     current_func_head = nullptr;
 
+    auto fct_type = parse_context.function_signature_type(n.function_head.signature.function_type);
+    CAPY_ASSERT(fct_type.has_value(), "A function definition is supposed to have a function signature type");
+
+    for (auto [param, param_type] : std::views::zip(
+             n.function_head.signature.parameters, fct_type.value().parameter_types
+
+         ))
+    {
+        if (parse_context.is_externref(param_type) == context::externref_category::ImpureExternRef)
+        {
+            append_error_at(
+                param.location.start,
+                "externref can only be used as plain type"
+            );
+        }
+    }
+
     auto declared_return_type = parse_context.function_return_type(n.function_head.signature.function_type);
     if (!declared_return_type.has_value())
     {
@@ -576,6 +603,14 @@ void semantic_analyser::leave(ast::function_definition& n)
             "Fatal parser error in semantics check from this source location"
         );
         return;
+    }
+
+    if (parse_context.is_externref(declared_return_type.value()) == context::externref_category::ImpureExternRef)
+    {
+        append_error_at(
+            n.location.start,
+            "externref can only be used as plain type"
+        );
     }
 
     type_id actual_return_type = parse_context.intern_primitive(primitive_type::Void);
